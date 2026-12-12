@@ -1,0 +1,287 @@
+package com.wristcomic.ui.settings
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
+import com.wristcomic.BuildConfig
+import com.wristcomic.data.PageFitMode
+import com.wristcomic.data.ReaderSettings
+import com.wristcomic.data.ReadingDirection
+import com.wristcomic.data.ReadingMode
+import com.wristcomic.data.remote.CopyMangaApi
+import com.wristcomic.ui.components.AppText
+import com.wristcomic.ui.components.PillButton
+import com.wristcomic.ui.components.ScreenHeader
+import com.wristcomic.ui.components.SectionHeading
+import com.wristcomic.ui.theme.WristColors
+import com.wristcomic.ui.theme.WristType
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+fun SettingsScreen(
+    settings: ReaderSettings,
+    storagePath: String,
+    comicCount: Int,
+    apiBase: String,
+    onBack: () -> Unit,
+    onReadingModeChange: (ReadingMode) -> Unit,
+    onPageFitModeChange: (PageFitMode) -> Unit,
+    onDirectionChange: (ReadingDirection) -> Unit,
+    onKeepScreenOnChange: (Boolean) -> Unit,
+    onShowHintsChange: (Boolean) -> Unit,
+    onAnimationsChange: (Boolean) -> Unit,
+    onApiBaseChange: (String) -> Unit,
+    onResetApiBase: () -> Unit,
+    onClearAllProgress: () -> Unit
+) {
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    var clearArmed by remember { mutableStateOf(false) }
+    var connectionExpanded by remember { mutableStateOf(false) }
+    var storageExpanded by remember { mutableStateOf(false) }
+    var apiField by remember(apiBase) { mutableStateOf(apiBase) }
+
+    LaunchedEffect(clearArmed) {
+        if (clearArmed) {
+            delay(3_000L)
+            clearArmed = false
+        }
+    }
+
+    ScalingLazyColumn(
+        state = listState,
+        autoCentering = null,
+        modifier = Modifier.fillMaxSize().background(WristColors.Background),
+        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 46.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        item { ScreenHeader(title = "设置", subtitle = "让阅读更顺手", onBack = onBack) }
+        item { SectionHeading(title = "阅读习惯") }
+        item {
+            ToggleRow(
+                title = "长条连读模式",
+                subtitle = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动，支持缩放" else "当前为单页翻页模式",
+                checked = settings.readingMode == ReadingMode.CONTINUOUS,
+                onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
+            )
+        }
+        item {
+            ToggleRow(
+                title = "单页撑满宽度",
+                subtitle = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "单页时文字更大，可上下滑动" else "当前单页适应整屏显示",
+                checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
+                onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
+            )
+        }
+        item {
+            ToggleRow(
+                title = "从右向左翻页",
+                subtitle = if (settings.direction == ReadingDirection.RTL) "日漫阅读顺序" else "当前从左向右",
+                checked = settings.direction == ReadingDirection.RTL,
+                onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
+            )
+        }
+        item { ToggleRow("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, onKeepScreenOnChange) }
+        item { ToggleRow("手势提示", "显示阅读操作提示", settings.showHints, onShowHintsChange) }
+        item {
+            ToggleRow(
+                title = "界面过渡动画",
+                subtitle = "页面切换与按钮按压动效",
+                checked = settings.animations,
+                onCheckedChange = onAnimationsChange
+            )
+        }
+
+        item { SectionHeading(title = "在线漫画源") }
+        item {
+            ExpandRow(
+                title = "拷贝漫画",
+                subtitle = apiBase.removePrefix("https://").removePrefix("http://"),
+                expanded = connectionExpanded
+            ) { connectionExpanded = !connectionExpanded }
+        }
+        if (connectionExpanded) {
+            item {
+                SettingsCard {
+                    AppText("接口地址", style = WristType.Label)
+                    AppText(
+                        "默认直连拷贝漫画（copy4000.com），可按需填写镜像或代理地址。",
+                        style = WristType.Caption,
+                        color = WristColors.TextMuted
+                    )
+                    TextBox(apiField, { apiField = it }, CopyMangaApi.DEFAULT_API_BASE)
+                }
+            }
+            item {
+                PillButton(
+                    text = "保存接口地址",
+                    selected = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    animate = settings.animations,
+                    onClick = { onApiBaseChange(apiField) }
+                )
+            }
+            item {
+                PillButton(
+                    text = "恢复默认地址",
+                    modifier = Modifier.fillMaxWidth(),
+                    animate = settings.animations,
+                    onClick = {
+                        apiField = CopyMangaApi.DEFAULT_API_BASE
+                        onResetApiBase()
+                    }
+                )
+            }
+        }
+
+        item {
+            ExpandRow("本地存储", "$comicCount 本漫画", storageExpanded) { storageExpanded = !storageExpanded }
+        }
+        if (storageExpanded) {
+            item {
+                SettingsCard {
+                    AppText("漫画目录", style = WristType.Label)
+                    AppText(storagePath, style = WristType.Mono.copy(fontSize = 12.sp), color = WristColors.TextMuted, maxLines = 4)
+                }
+            }
+        }
+
+        item { SectionHeading(title = "阅读记录") }
+        item {
+            SettingsCard {
+                AppText("清除全部进度", style = WristType.Label)
+                AppText("漫画文件会保留。", style = WristType.Caption, color = WristColors.TextMuted)
+                PillButton(
+                    text = if (clearArmed) "再次点按确认" else "清除阅读进度",
+                    selected = clearArmed,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        if (clearArmed) {
+                            clearArmed = false
+                            onClearAllProgress()
+                        } else clearArmed = true
+                    }
+                )
+            }
+        }
+        item {
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                AppText("腕上漫画", style = WristType.Label)
+                AppText("${BuildConfig.VERSION_NAME} · Material Design 3", style = WristType.Caption, color = WristColors.TextMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsCard(content: @Composable () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = WristColors.Surface)
+    ) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { content() }
+    }
+}
+
+@Composable
+private fun ExpandRow(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(WristColors.Surface).clickable(onClick = onClick)
+            .heightIn(min = 64.dp).padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AppText(title, style = WristType.Label)
+            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted)
+        }
+        Spacer(Modifier.width(8.dp))
+        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.Amber)
+    }
+}
+
+@Composable
+private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder: String) {
+    BasicTextField(
+        value = value,
+        onValueChange = onValueChange,
+        singleLine = true,
+        textStyle = WristType.Mono.copy(color = WristColors.Text, fontSize = 12.sp),
+        cursorBrush = SolidColor(WristColors.Amber),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
+            .background(WristColors.Background).padding(horizontal = 12.dp, vertical = 13.dp),
+        decorationBox = { inner ->
+            Box {
+                if (value.isEmpty()) AppText(placeholder, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
+                inner()
+            }
+        }
+    )
+}
+
+@Composable
+private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(WristColors.Surface)
+            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
+            .semantics { stateDescription = if (checked) "已开启" else "已关闭" }
+            .heightIn(min = 72.dp).padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AppText(title, style = WristType.Label, maxLines = 2)
+            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 2)
+        }
+        Spacer(Modifier.width(10.dp))
+        Switch(
+            checked = checked,
+            onCheckedChange = null,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = WristColors.Background,
+                checkedTrackColor = WristColors.Amber,
+                uncheckedThumbColor = WristColors.TextMuted,
+                uncheckedTrackColor = WristColors.SurfaceHigh,
+                uncheckedBorderColor = WristColors.SurfaceHigh
+            )
+        )
+    }
+}

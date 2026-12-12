@@ -1,0 +1,94 @@
+package com.wristcomic.data
+
+import android.content.Context
+import com.wristcomic.data.remote.CopyMangaApi
+
+enum class ReadingDirection { LTR, RTL }
+
+enum class ReadingMode { CONTINUOUS, PAGED }
+
+enum class PageFitMode { FIT_SCREEN, FIT_WIDTH }
+
+data class ReaderSettings(
+    val direction: ReadingDirection = ReadingDirection.LTR,
+    val readingMode: ReadingMode = ReadingMode.CONTINUOUS,
+    val pageFitMode: PageFitMode = PageFitMode.FIT_WIDTH,
+    val keepScreenOn: Boolean = true,
+    val showHints: Boolean = true,
+    val animations: Boolean = true
+)
+
+class SettingsStore(context: Context) {
+    private val prefs = context.applicationContext
+        .getSharedPreferences("reader_settings", Context.MODE_PRIVATE)
+
+    fun load(): ReaderSettings = ReaderSettings(
+        direction = runCatching {
+            ReadingDirection.valueOf(prefs.getString(KEY_DIRECTION, null) ?: ReadingDirection.LTR.name)
+        }.getOrDefault(ReadingDirection.LTR),
+        readingMode = runCatching {
+            ReadingMode.valueOf(prefs.getString(KEY_READING_MODE, null) ?: ReadingMode.CONTINUOUS.name)
+        }.getOrDefault(ReadingMode.CONTINUOUS),
+        pageFitMode = runCatching {
+            PageFitMode.valueOf(prefs.getString(KEY_PAGE_FIT_MODE, null) ?: PageFitMode.FIT_WIDTH.name)
+        }.getOrDefault(PageFitMode.FIT_WIDTH),
+        keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
+        showHints = prefs.getBoolean(KEY_HINTS, true),
+        animations = prefs.getBoolean(KEY_ANIMATIONS, true)
+    )
+
+    var direction: ReadingDirection
+        get() = load().direction
+        set(value) = prefs.edit().putString(KEY_DIRECTION, value.name).apply()
+
+    var readingMode: ReadingMode
+        get() = load().readingMode
+        set(value) = prefs.edit().putString(KEY_READING_MODE, value.name).apply()
+
+    var pageFitMode: PageFitMode
+        get() = load().pageFitMode
+        set(value) = prefs.edit().putString(KEY_PAGE_FIT_MODE, value.name).apply()
+
+    var keepScreenOn: Boolean
+        get() = load().keepScreenOn
+        set(value) = prefs.edit().putBoolean(KEY_KEEP_SCREEN_ON, value).apply()
+
+    var showHints: Boolean
+        get() = load().showHints
+        set(value) = prefs.edit().putBoolean(KEY_HINTS, value).apply()
+
+    var animations: Boolean
+        get() = load().animations
+        set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
+
+    var apiBase: String
+        get() {
+            if (!prefs.getBoolean(KEY_API_MIGRATED_COPY4000, false)) {
+                val saved = prefs.getString(KEY_API_BASE, null)?.trim().orEmpty()
+                val editor = prefs.edit().putBoolean(KEY_API_MIGRATED_COPY4000, true)
+                if (saved.isBlank() ||
+                    saved.equals("https://api.mangacopy.com", ignoreCase = true) ||
+                    saved.equals("https://www.mangacopy.com", ignoreCase = true)
+                ) {
+                    editor.putString(KEY_API_BASE, CopyMangaApi.DEFAULT_API_BASE)
+                }
+                editor.apply()
+            }
+            return prefs.getString(KEY_API_BASE, null)?.takeIf { it.isNotBlank() } ?: CopyMangaApi.DEFAULT_API_BASE
+        }
+        set(value) = prefs.edit()
+            .putBoolean(KEY_API_MIGRATED_COPY4000, true)
+            .putString(KEY_API_BASE, value.trim().ifBlank { CopyMangaApi.DEFAULT_API_BASE })
+            .apply()
+
+    private companion object {
+        const val KEY_DIRECTION = "direction"
+        const val KEY_READING_MODE = "reading_mode"
+        const val KEY_PAGE_FIT_MODE = "page_fit_mode"
+        const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
+        const val KEY_HINTS = "show_hints"
+        const val KEY_ANIMATIONS = "animations"
+        const val KEY_API_BASE = "copymanga_api_base"
+        const val KEY_API_MIGRATED_COPY4000 = "copymanga_api_migrated_copy4000"
+    }
+}

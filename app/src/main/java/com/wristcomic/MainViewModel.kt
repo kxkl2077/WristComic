@@ -1,0 +1,550 @@
+package com.wristcomic
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.util.LruCache
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.wristcomic.data.Comic
+import com.wristcomic.data.ComicEntry
+import com.wristcomic.data.ComicKind
+import com.wristcomic.data.ComicRepository
+import com.wristcomic.data.ComicSource
+import com.wristcomic.data.DownloadAwareComicSource
+import com.wristcomic.data.PageCache
+import com.wristcomic.data.PageFitMode
+import com.wristcomic.data.ProgressStore
+import com.wristcomic.data.ReaderSettings
+import com.wristcomic.data.ReadingDirection
+import com.wristcomic.data.ReadingMode
+import com.wristcomic.data.SettingsStore
+import com.wristcomic.data.remote.ChapterDownloader
+import com.wristcomic.data.remote.CopyMangaApi
+import com.wristcomic.data.remote.DownloadState
+import com.wristcomic.data.remote.DownloadTask
+import com.wristcomic.data.remote.OnlineAlbum
+import com.wristcomic.data.remote.OnlineChapter
+import com.wristcomic.data.remote.OnlineSearchItem
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
+
+data class LibraryUiState(
+    val isLoading: Boolean = true,
+    val items: List<ComicEntry> = emptyList(),
+    val storagePath: String = "",
+    val error: String? = null
+)
+
+enum class DiscoverMode { POPULAR, SEARCH }
+
+data class OnlineUiState(
+    val query: String = "",
+    val mode: DiscoverMode = DiscoverMode.POPULAR,
+    val searching: Boolean = false,
+    val items: List<OnlineSearchItem> = emptyList(),
+    val total: Int = 0,
+    val page: Int = 1,
+    val hasMore: Boolean = false,
+    val hasLoaded: Boolean = false,
+    val error: String? = null,
+    val album: OnlineAlbum? = null,
+    val albumLoading: Boolean = false,
+    val albumError: String? = null,
+    val chaptersLoading: Boolean = false
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private companion object {
+        /** A watch screen fits only a few rows per page. */
+        const val SEARCH_PAGE_SIZE = 5
+
+        val LIBRARY_ORDER = compareByDescending<ComicEntry> { it.lastOpenedAt }
+            .thenByDescending { it.comic.kind == ComicKind.DEMO }
+            .thenBy { it.comic.title }
+    }
+
+    private val repository = ComicRepository(application)
+    private val progress = ProgressStore(application)
+    private val settingsStore = SettingsStore(application)
+    private val downloader = ChapterDownloader(repository.comicsDir)
+
+    private val _library = MutableStateFlow(LibraryUiState(storagePath = repository.storagePath))
+    val library: StateFlow<LibraryUiState> = _library.asStateFlow()
+
+    private val _settings = MutableStateFlow(settingsStore.load())
+    val settings: StateFlow<ReaderSettings> = _settings.asStateFlow()
+
+    private val _apiBase = MutableStateFlow(settingsStore.apiBase)
+    val apiBase: StateFlow<String> = _apiBase.asStateFlow()
+
+    private val _online = MutableStateFlow(OnlineUiState())
+    val online: StateFlow<OnlineUiState> = _online.asStateFlow()
+
+    private val _downloads = MutableStateFlow<List<DownloadTask>>(emptyList())
+    val downloads: StateFlow<List<DownloadTask>> = _downloads.asStateFlow()
+
+    private val apiLock = Any()
+    @Volatile
+    private var cachedApi: CopyMangaApi? = null
+    @Volatile
+    private var cachedApiKey: String? = null
+
+    private var refreshJob: Job? = null
+    private var discoverJob: Job? = null
+    private var albumJob: Job? = null
+    private var activeQuery: String = ""
+
+    init {
+        refresh()
+    }
+
+    private fun invalidateApi() {
+        synchronized(apiLock) {
+            cachedApi = null
+            cachedApiKey = null
+        }
+    }
+
+    private fun api(): CopyMangaApi {
+        val base = settingsStore.apiBase
+        synchronized(apiLock) {
+            val current = cachedApi
+            if (current != null && cachedApiKey == base) return current
+            val created = CopyMangaApi(base)
+            cachedApi = created
+            cachedApiKey = base
+            return created
+        }
+    }
+
+    // ---------------- 本地书架 ----------------
+
+    fun refresh(showLoading: Boolean = true) {
+        refreshJob?.cancel()
+        refreshJob = viewModelScope.launch {
+            if (showLoading) {
+                _library.update { it.copy(isLoading = true) }
+            }
+
+            val scanned = runCatching { repository.scan() }
+            scanned.exceptionOrNull()?.let { error ->
+                if (error is CancellationException) throw error
+                _library.update {
+                    it.copy(
+                        isLoading = false,
+                        storagePath = repository.storagePath,
+                        error = error.message ?: "读取漫画目录失败"
+                    )
+                }
+                return@launch
+            }
+
+            val entries = scanned.getOrNull().orEmpty().map { item ->
+                val pageCount = item.comic.pageCount
+                val lastPage = progress
+                    .lastPage(item.comic.id)
+                    .coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+
+                ComicEntry(
+                    comic = item.comic,
+                    cover = item.cover,
+                    lastPage = lastPage,
+                    lastOpenedAt = progress.lastOpenedAt(item.comic.id)
+                )
+            }.sortedWith(LIBRARY_ORDER)
+
+            _library.value = LibraryUiState(
+                isLoading = false,
+                items = entries,
+                storagePath = repository.storagePath,
+                error = null
+            )
+        }
+    }
+
+    /**
+     * Reader progress changed: patch that one row instead of rescanning the
+     * directory, so leaving a comic never re-decodes every cover.
+     */
+    fun refreshProgress(comicId: String) {
+        val lastPage = progress.lastPage(comicId)
+        val openedAt = progress.lastOpenedAt(comicId)
+        _library.update { state ->
+            if (state.items.none { it.comic.id == comicId }) return@update state
+            state.copy(
+                items = state.items.map { entry ->
+                    if (entry.comic.id != comicId) entry
+                    else entry.copy(
+                        lastPage = lastPage.coerceIn(0, (entry.comic.pageCount - 1).coerceAtLeast(0)),
+                        lastOpenedAt = openedAt
+                    )
+                }.sortedWith(LIBRARY_ORDER)
+            )
+        }
+    }
+
+    fun comic(id: String): Comic? =
+        _library.value.items.firstOrNull { it.comic.id == id }?.comic
+
+    fun openSource(comic: Comic): ComicSource = repository.open(comic)
+
+    fun lastPage(comicId: String): Int = progress.lastPage(comicId)
+
+    fun markOpened(comicId: String) = progress.markOpened(comicId)
+
+    fun savePage(comicId: String, page: Int) = progress.setLastPage(comicId, page)
+
+    fun clearAllProgress() {
+        progress.clearAll()
+        PageCache.clear()
+        _library.update { state -> state.copy(items = state.items.map { it.copy(lastPage = 0, lastOpenedAt = 0L) }) }
+    }
+
+    suspend fun deleteComic(comic: Comic): String? {
+        return try {
+            repository.delete(comic)
+            progress.clear(comic.id)
+            PageCache.evictComic(comic.id)
+            _downloads.update { tasks -> tasks.filterNot { it.folderPath == comic.location } }
+            _library.update { state -> state.copy(items = state.items.filterNot { it.comic.id == comic.id }) }
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            error.message ?: "删除失败，请重试"
+        }
+    }
+
+    // ---------------- 设置 ----------------
+
+    fun setDirection(direction: ReadingDirection) {
+        settingsStore.direction = direction
+        _settings.value = settingsStore.load()
+    }
+
+    fun setReadingMode(mode: ReadingMode) {
+        settingsStore.readingMode = mode
+        _settings.value = settingsStore.load()
+    }
+
+    fun setPageFitMode(fitMode: PageFitMode) {
+        settingsStore.pageFitMode = fitMode
+        _settings.value = settingsStore.load()
+    }
+
+    fun setKeepScreenOn(enabled: Boolean) {
+        settingsStore.keepScreenOn = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setShowHints(enabled: Boolean) {
+        settingsStore.showHints = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setAnimations(enabled: Boolean) {
+        settingsStore.animations = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setApiBase(value: String) {
+        settingsStore.apiBase = value
+        invalidateApi()
+        _apiBase.value = settingsStore.apiBase
+    }
+
+    fun resetApiBase() {
+        setApiBase(CopyMangaApi.DEFAULT_API_BASE)
+    }
+
+    // ---------------- 在线发现与搜索 ----------------
+
+    fun updateQuery(value: String) {
+        _online.update { it.copy(query = value) }
+    }
+
+    fun loadPopularIfIdle() {
+        val state = _online.value
+        if (state.searching || state.hasLoaded || state.query.isNotBlank()) return
+        loadPopular(1)
+    }
+
+    fun loadPopular(page: Int = 1) {
+        activeQuery = ""
+        loadDiscoverPage(DiscoverMode.POPULAR, "", page)
+    }
+
+    fun search(keyword: String, reset: Boolean = true) {
+        val value = keyword.trim()
+        if (value.isEmpty()) {
+            loadPopular(1)
+            return
+        }
+        activeQuery = value
+        val targetPage = if (reset) 1 else (_online.value.page + 1).coerceAtLeast(1)
+        loadDiscoverPage(DiscoverMode.SEARCH, value, targetPage)
+    }
+
+    fun loadMore() {
+        val state = _online.value
+        if (state.searching || !state.hasMore) return
+        val nextPage = state.page + 1
+        if (state.mode == DiscoverMode.POPULAR) {
+            loadDiscoverPage(DiscoverMode.POPULAR, "", nextPage)
+        } else {
+            loadDiscoverPage(DiscoverMode.SEARCH, activeQuery, nextPage)
+        }
+    }
+
+    fun previousPage() {
+        val state = _online.value
+        if (state.searching || state.page <= 1) return
+        val prevPage = state.page - 1
+        if (state.mode == DiscoverMode.POPULAR) {
+            loadDiscoverPage(DiscoverMode.POPULAR, "", prevPage)
+        } else {
+            loadDiscoverPage(DiscoverMode.SEARCH, activeQuery, prevPage)
+        }
+    }
+
+    private fun loadDiscoverPage(mode: DiscoverMode, query: String, targetPage: Int) {
+        discoverJob?.cancel()
+        _online.update {
+            it.copy(
+                mode = mode,
+                searching = true,
+                error = null,
+                page = targetPage
+            )
+        }
+        discoverJob = viewModelScope.launch {
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) {
+                    if (mode == DiscoverMode.POPULAR) {
+                        api().popular(targetPage, SEARCH_PAGE_SIZE)
+                    } else {
+                        api().search(query, targetPage, SEARCH_PAGE_SIZE)
+                    }
+                }
+            }
+            outcome.fold(
+                onSuccess = { result ->
+                    if (mode == DiscoverMode.SEARCH && activeQuery != query) return@fold
+                    val offset = (targetPage - 1) * SEARCH_PAGE_SIZE
+                    val hasNext = offset + result.items.size < result.total
+                    _online.update {
+                        it.copy(
+                            mode = mode,
+                            searching = false,
+                            items = result.items,
+                            total = result.total,
+                            page = targetPage,
+                            hasMore = hasNext,
+                            hasLoaded = true,
+                            error = null
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _online.update {
+                        it.copy(
+                            mode = mode,
+                            searching = false,
+                            hasLoaded = true,
+                            error = error.message ?: "请求失败，请检查网络连接"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun openAlbum(albumId: String) {
+        albumJob?.cancel()
+        _online.update {
+            it.copy(
+                albumLoading = true,
+                album = null,
+                albumError = null,
+                chaptersLoading = false
+            )
+        }
+        albumJob = viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { api().album(albumId) } }.fold(
+                onSuccess = { album ->
+                    _online.update { it.copy(album = album, albumLoading = false) }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _online.update {
+                        it.copy(
+                            albumLoading = false,
+                            albumError = error.message ?: "读取作品详情失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun switchGroup(groupPathWord: String) {
+        val currentAlbum = _online.value.album ?: return
+        if (currentAlbum.activeGroup == groupPathWord || _online.value.chaptersLoading) return
+        albumJob?.cancel()
+        _online.update { it.copy(chaptersLoading = true, albumError = null) }
+        albumJob = viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { api().chapters(currentAlbum.id, groupPathWord) }
+            }.fold(
+                onSuccess = { chapters ->
+                    _online.update { state ->
+                        val latest = state.album ?: return@update state.copy(chaptersLoading = false)
+                        state.copy(
+                            album = latest.copy(activeGroup = groupPathWord, chapters = chapters),
+                            chaptersLoading = false
+                        )
+                    }
+                },
+                onFailure = { error ->
+                    if (error is CancellationException) throw error
+                    _online.update {
+                        it.copy(
+                            chaptersLoading = false,
+                            albumError = error.message ?: "切换分组失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun closeAlbum() {
+        albumJob?.cancel()
+        albumJob = null
+        _online.update {
+            it.copy(
+                albumLoading = false,
+                album = null,
+                albumError = null,
+                chaptersLoading = false
+            )
+        }
+    }
+
+    suspend fun loadChapter(albumId: String, albumName: String, chapter: OnlineChapter): ComicSource? {
+        return runCatching {
+            withContext(Dispatchers.IO) {
+                val detail = api().chapter(albumId, chapter.chapterId)
+                // 边看边下：如果这章正在缓存（或已缓存），阅读器直接复用下载目录
+                val folder = downloader.chapterFolder(albumName, chapter)
+                DownloadAwareComicSource(api(), albumId, detail, folder.takeIf { it.isDirectory })
+            }
+        }.getOrNull()
+    }
+
+    // ---------------- 下载 ----------------
+
+    fun enqueueDownload(albumId: String, albumName: String, chapter: OnlineChapter) {
+        val key = "copy:$albumId:${chapter.chapterId}"
+        if (_downloads.value.any { it.key == key && it.state != DownloadState.FAILED }) {
+            return
+        }
+
+        val task = DownloadTask(
+            key = key,
+            albumId = albumId,
+            albumName = albumName,
+            chapterId = chapter.chapterId,
+            chapterName = chapter.name
+        )
+        _downloads.update { it + task }
+        runCatching { downloader.chapterFolder(albumName, chapter).mkdirs() }
+
+        viewModelScope.launch {
+            updateTask(key) { it.copy(state = DownloadState.RUNNING) }
+            runCatching {
+                downloader.download(albumId, albumName, chapter, api()) { done, total ->
+                    updateTask(key) {
+                        it.copy(donePages = done, totalPages = total, state = DownloadState.RUNNING)
+                    }
+                }
+            }.fold(
+                onSuccess = { folder ->
+                    updateTask(key) {
+                        it.copy(
+                            state = DownloadState.DONE,
+                            folderPath = folder.absolutePath,
+                            message = null
+                        )
+                    }
+                    refresh(showLoading = false)
+                },
+                onFailure = { error ->
+                    updateTask(key) {
+                        it.copy(
+                            state = DownloadState.FAILED,
+                            message = error.message ?: "下载失败"
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    fun retryDownload(task: DownloadTask) {
+        _downloads.update { list -> list.filterNot { it.key == task.key } }
+        enqueueDownload(
+            albumId = task.albumId,
+            albumName = task.albumName,
+            chapter = OnlineChapter(chapterId = task.chapterId, name = task.chapterName, sort = 0)
+        )
+    }
+
+    fun removeDownload(key: String) {
+        _downloads.update { list -> list.filterNot { it.key == key } }
+    }
+
+    private fun updateTask(key: String, transform: (DownloadTask) -> DownloadTask) {
+        _downloads.update { list ->
+            list.map { if (it.key == key) transform(it) else it }
+        }
+    }
+
+    // ---------------- 远程图片（封面等） ----------------
+
+    private val imageCache = object : LruCache<String, Bitmap>(16 * 1024) {
+        override fun sizeOf(key: String, value: Bitmap): Int =
+            value.allocationByteCount / 1024
+    }
+    private val imageLocks = ConcurrentHashMap<String, Any>()
+
+    suspend fun loadRemoteImage(url: String, maxWidth: Int = 320): Bitmap? {
+        if (url.isBlank()) return null
+        val key = "$url@$maxWidth"
+        imageCache.get(key)?.takeUnless { it.isRecycled }?.let { return it }
+        return withContext(Dispatchers.IO) {
+            val lock = imageLocks.computeIfAbsent(key) { Any() }
+            try {
+                synchronized(lock) {
+                    imageCache.get(key)?.takeUnless { it.isRecycled }?.let { return@withContext it }
+                    runCatching {
+                        val bytes = api().fetchImage(url)
+                        PageCache.decodeSampled(bytes, maxWidth, Bitmap.Config.RGB_565)
+                            ?.also { imageCache.put(key, it) }
+                    }.getOrNull()
+                }
+            } finally {
+                imageLocks.remove(key, lock)
+            }
+        }
+    }
+}

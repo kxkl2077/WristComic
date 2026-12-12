@@ -1,0 +1,454 @@
+package com.wristcomic.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.wristcomic.MainViewModel
+import com.wristcomic.data.Comic
+import com.wristcomic.data.ComicKind
+import com.wristcomic.data.ComicSource
+import com.wristcomic.data.remote.OnlineChapter
+import com.wristcomic.ui.components.AppText
+import com.wristcomic.ui.components.LoadingSpinner
+import com.wristcomic.ui.components.PillButton
+import com.wristcomic.ui.components.SwipeBackArea
+import com.wristcomic.ui.detail.AlbumScreen
+import com.wristcomic.ui.discover.DiscoverScreen
+import com.wristcomic.ui.download.DownloadsScreen
+import com.wristcomic.ui.help.HelpScreen
+import com.wristcomic.ui.library.LibraryScreen
+import com.wristcomic.ui.reader.ChapterNavigation
+import com.wristcomic.ui.reader.ReaderScreen
+import com.wristcomic.ui.settings.SettingsScreen
+import com.wristcomic.ui.theme.WristColors
+import com.wristcomic.ui.theme.WristType
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val ROUTE_LIBRARY = "library"
+private const val ROUTE_DISCOVER = "discover"
+private const val ROUTE_ALBUM = "album"
+private const val ROUTE_DOWNLOADS = "downloads"
+private const val ROUTE_READER = "reader"
+private const val ROUTE_ONLINE_READER = "online"
+private const val ROUTE_SETTINGS = "settings"
+private const val ROUTE_HELP = "help"
+
+@Composable
+fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
+    val library by mainViewModel.library.collectAsStateWithLifecycle()
+    val settings by mainViewModel.settings.collectAsStateWithLifecycle()
+    val apiBase by mainViewModel.apiBase.collectAsStateWithLifecycle()
+    val online by mainViewModel.online.collectAsStateWithLifecycle()
+    val downloads by mainViewModel.downloads.collectAsStateWithLifecycle()
+
+    var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
+    var readerId by rememberSaveable { mutableStateOf<String?>(null) }
+    // Every navigation pushes the page it left, so back always retraces the real path.
+    val backStack = remember { mutableStateListOf<String>() }
+
+    var onlineSource by remember { mutableStateOf<ComicSource?>(null) }
+    var onlineAlbumId by remember { mutableStateOf("") }
+    var onlineAlbumName by remember { mutableStateOf("") }
+    var onlineChapters by remember { mutableStateOf<List<OnlineChapter>>(emptyList()) }
+    var onlineChapterIndex by remember { mutableIntStateOf(-1) }
+    var onlineChapterId by remember { mutableStateOf("") }
+    var onlineChapterName by remember { mutableStateOf("") }
+    var onlineTitle by remember { mutableStateOf("") }
+    var onlineError by remember { mutableStateOf<String?>(null) }
+    var onlineLoading by remember { mutableStateOf(false) }
+    var onlineLoadJob by remember { mutableStateOf<Job?>(null) }
+    val scope = rememberCoroutineScope()
+
+    fun open(routeName: String) {
+        if (routeName == route) return
+        backStack.add(route)
+        route = routeName
+    }
+
+    fun openOnlineChapter(
+        albumId: String,
+        albumName: String,
+        chapters: List<OnlineChapter>,
+        index: Int,
+        pushRoute: Boolean
+    ) {
+        val chapter = chapters.getOrNull(index) ?: return
+        onlineLoadJob?.cancel()
+        onlineSource?.close()
+        onlineSource = null
+        onlineAlbumId = albumId
+        onlineAlbumName = albumName
+        onlineChapters = chapters
+        onlineChapterIndex = index
+        onlineChapterId = chapter.chapterId
+        onlineChapterName = chapter.name
+        onlineTitle = "$albumName · ${chapter.name}"
+        onlineError = null
+        onlineLoading = true
+        if (pushRoute) open(ROUTE_ONLINE_READER)
+        onlineLoadJob = scope.launch {
+            val source = mainViewModel.loadChapter(albumId, albumName, chapter)
+            onlineLoading = false
+            if (source == null || source.pageCount == 0) {
+                source?.close()
+                onlineError = "章节加载失败，请检查接口地址或网络"
+            } else {
+                onlineSource = source
+                mainViewModel.markOpened("online:${chapter.chapterId}")
+            }
+        }
+    }
+
+    fun navigateBack() {
+        val target = if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex) else ROUTE_LIBRARY
+        when (route) {
+            ROUTE_READER -> readerId?.let { mainViewModel.refreshProgress(it) }
+            ROUTE_ONLINE_READER -> {
+                onlineLoadJob?.cancel()
+                onlineLoadJob = null
+                onlineLoading = false
+                onlineSource?.close()
+                onlineSource = null
+            }
+            ROUTE_ALBUM -> mainViewModel.closeAlbum()
+            else -> Unit
+        }
+        route = target
+    }
+
+    BackHandler(enabled = backStack.isNotEmpty() || route != ROUTE_LIBRARY) { navigateBack() }
+
+    DisposableEffect(Unit) {
+        onDispose { onlineSource?.close() }
+    }
+
+    val readerActive = route == ROUTE_READER || route == ROUTE_ONLINE_READER
+
+    SwipeBackArea(
+        enabled = !readerActive && route != ROUTE_LIBRARY,
+        onBack = { navigateBack() }
+    ) {
+        AnimatedContent(
+            targetState = route,
+            transitionSpec = {
+                val involvesReader = targetState == ROUTE_READER ||
+                    targetState == ROUTE_ONLINE_READER ||
+                    initialState == ROUTE_READER ||
+                    initialState == ROUTE_ONLINE_READER
+                if (!settings.animations || involvesReader) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+                }
+            },
+            label = "route"
+        ) { currentRoute ->
+            when (currentRoute) {
+                ROUTE_DISCOVER -> {
+                    DiscoverScreen(
+                        state = online,
+                        onInit = mainViewModel::loadPopularIfIdle,
+                        onQueryChange = mainViewModel::updateQuery,
+                        onSearch = { keyword -> mainViewModel.search(keyword, reset = true) },
+                        onShowPopular = { mainViewModel.loadPopular(1) },
+                        onLoadMore = mainViewModel::loadMore,
+                        onPreviousPage = mainViewModel::previousPage,
+                        onOpenItem = { item ->
+                            mainViewModel.openAlbum(item.id)
+                            open(ROUTE_ALBUM)
+                        },
+                        onOpenSettings = { open(ROUTE_SETTINGS) },
+                        onBack = { navigateBack() },
+                        loadCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
+                    )
+                }
+
+                ROUTE_ALBUM -> {
+                    AlbumScreen(
+                        state = online,
+                        downloads = downloads,
+                        onBack = { navigateBack() },
+                        onSelectGroup = mainViewModel::switchGroup,
+                        onReadChapter = { chapter ->
+                            val album = online.album
+                            if (album != null) {
+                                val chapters = album.chapters
+                                val idx = chapters.indexOfFirst { it.chapterId == chapter.chapterId }
+                                    .let { if (it >= 0) it else 0 }
+                                val list = if (chapters.isEmpty()) listOf(chapter) else chapters
+                                openOnlineChapter(
+                                    albumId = album.id,
+                                    albumName = album.name,
+                                    chapters = list,
+                                    index = idx,
+                                    pushRoute = true
+                                )
+                            }
+                        },
+                        onDownloadChapter = { chapter ->
+                            val album = online.album
+                            if (album != null) {
+                                mainViewModel.enqueueDownload(album.id, album.name, chapter)
+                            }
+                        },
+                        onOpenDownloads = { open(ROUTE_DOWNLOADS) },
+                        loadCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
+                    )
+                }
+
+                ROUTE_DOWNLOADS -> {
+                    DownloadsScreen(
+                        tasks = downloads,
+                        onBack = { navigateBack() },
+                        onRetry = mainViewModel::retryDownload,
+                        onRemove = mainViewModel::removeDownload
+                    )
+                }
+
+                ROUTE_ONLINE_READER -> {
+                    val source = onlineSource
+                    if (onlineLoading) {
+                        LoadingScreen(message = "正在加载 ${onlineChapterName.ifBlank { "章节" }}…")
+                    } else if (source == null) {
+                        ReaderUnavailable(
+                            message = onlineError ?: "章节打不开",
+                            onRetry = if (onlineChapterIndex in onlineChapters.indices) {
+                                {
+                                    openOnlineChapter(
+                                        albumId = onlineAlbumId,
+                                        albumName = onlineAlbumName,
+                                        chapters = onlineChapters,
+                                        index = onlineChapterIndex,
+                                        pushRoute = false
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onBack = { navigateBack() }
+                        )
+                    } else {
+                        val prevChapter = onlineChapters.getOrNull(onlineChapterIndex - 1)
+                        val nextChapter = onlineChapters.getOrNull(onlineChapterIndex + 1)
+                        val nav = ChapterNavigation(
+                            chapterTitle = onlineChapterName.ifBlank { onlineTitle },
+                            hasPrev = prevChapter != null,
+                            hasNext = nextChapter != null,
+                            prevTitle = prevChapter?.name,
+                            nextTitle = nextChapter?.name,
+                            onPrev = if (prevChapter != null) {
+                                {
+                                    openOnlineChapter(
+                                        albumId = onlineAlbumId,
+                                        albumName = onlineAlbumName,
+                                        chapters = onlineChapters,
+                                        index = onlineChapterIndex - 1,
+                                        pushRoute = false
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onNext = if (nextChapter != null) {
+                                {
+                                    openOnlineChapter(
+                                        albumId = onlineAlbumId,
+                                        albumName = onlineAlbumName,
+                                        chapters = onlineChapters,
+                                        index = onlineChapterIndex + 1,
+                                        pushRoute = false
+                                    )
+                                }
+                            } else {
+                                null
+                            }
+                        )
+                        key("online:$onlineChapterId") {
+                            ReaderScreen(
+                                comic = Comic(
+                                    id = "online:$onlineChapterId",
+                                    title = onlineTitle,
+                                    kind = ComicKind.ONLINE,
+                                    location = "online",
+                                    pageCount = source.pageCount
+                                ),
+                                source = source,
+                                initialPage = mainViewModel.lastPage("online:$onlineChapterId"),
+                                settings = settings,
+                                chapterNav = nav,
+                                onReadingModeChange = mainViewModel::setReadingMode,
+                                onDirectionChange = mainViewModel::setDirection,
+                                onPageFitModeChange = mainViewModel::setPageFitMode,
+                                onPageChanged = { page -> mainViewModel.savePage("online:$onlineChapterId", page) },
+                                onBack = { navigateBack() }
+                            )
+                        }
+                    }
+                }
+
+                ROUTE_READER -> {
+                    val comic = readerId?.let { mainViewModel.comic(it) }
+
+                    if (comic == null) {
+                        if (library.isLoading) {
+                            LoadingScreen(message = "正在打开漫画…")
+                        } else {
+                            ReaderUnavailable(message = "漫画打不开", onBack = { navigateBack() })
+                        }
+                    } else {
+                        var localLoading by remember(comic.id) { mutableStateOf(true) }
+                        var localSource by remember(comic.id) { mutableStateOf<ComicSource?>(null) }
+
+                        LaunchedEffect(comic.id) {
+                            localLoading = true
+                            val opened = withContext(Dispatchers.IO) {
+                                runCatching { mainViewModel.openSource(comic) }.getOrNull()
+                            }
+                            localSource = opened
+                            localLoading = false
+                        }
+
+                        DisposableEffect(comic.id) {
+                            onDispose { localSource?.close() }
+                        }
+
+                        val source = localSource
+                        if (localLoading) {
+                            LoadingScreen(message = "正在打开漫画…")
+                        } else if (source == null || source.pageCount == 0) {
+                            ReaderUnavailable(message = "漫画打不开", onBack = { navigateBack() })
+                        } else {
+                            key(comic.id) {
+                                ReaderScreen(
+                                    comic = comic,
+                                    source = source,
+                                    initialPage = mainViewModel.lastPage(comic.id),
+                                    settings = settings,
+                                    onReadingModeChange = mainViewModel::setReadingMode,
+                                    onDirectionChange = mainViewModel::setDirection,
+                                    onPageFitModeChange = mainViewModel::setPageFitMode,
+                                    onPageChanged = { page -> mainViewModel.savePage(comic.id, page) },
+                                    onBack = { navigateBack() }
+                                )
+                            }
+                        }
+                    }
+                }
+
+                ROUTE_SETTINGS -> {
+                    SettingsScreen(
+                        settings = settings,
+                        storagePath = library.storagePath,
+                        comicCount = library.items.size,
+                        apiBase = apiBase,
+                        onBack = { navigateBack() },
+                        onReadingModeChange = mainViewModel::setReadingMode,
+                        onPageFitModeChange = mainViewModel::setPageFitMode,
+                        onDirectionChange = mainViewModel::setDirection,
+                        onKeepScreenOnChange = mainViewModel::setKeepScreenOn,
+                        onShowHintsChange = mainViewModel::setShowHints,
+                        onAnimationsChange = mainViewModel::setAnimations,
+                        onApiBaseChange = mainViewModel::setApiBase,
+                        onResetApiBase = mainViewModel::resetApiBase,
+                        onClearAllProgress = mainViewModel::clearAllProgress
+                    )
+                }
+
+                ROUTE_HELP -> {
+                    HelpScreen(storagePath = library.storagePath, onBack = { navigateBack() })
+                }
+
+                else -> {
+                    LibraryScreen(
+                        state = library,
+                        onOpenComic = { comic ->
+                            mainViewModel.markOpened(comic.id)
+                            readerId = comic.id
+                            open(ROUTE_READER)
+                        },
+                        onRefresh = { mainViewModel.refresh() },
+                        onOpenDiscover = { open(ROUTE_DISCOVER) },
+                        onOpenDownloads = { open(ROUTE_DOWNLOADS) },
+                        onOpenSettings = { open(ROUTE_SETTINGS) },
+                        onOpenHelp = { open(ROUTE_HELP) },
+                        onDeleteComic = { comic -> mainViewModel.deleteComic(comic) }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LoadingScreen(message: String) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(WristColors.Background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            LoadingSpinner()
+            AppText(text = message, style = WristType.Caption, color = WristColors.TextMuted)
+        }
+    }
+}
+
+@Composable
+private fun ReaderUnavailable(
+    message: String,
+    onRetry: (() -> Unit)? = null,
+    onBack: () -> Unit
+) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(WristColors.Background).padding(20.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            AppText(text = "打不开", style = WristType.Title, color = WristColors.Text)
+            AppText(text = message, style = WristType.Caption, color = WristColors.TextMuted)
+            Spacer(Modifier.height(2.dp))
+            if (onRetry != null) {
+                PillButton(text = "重试", onClick = onRetry, selected = true)
+            }
+            PillButton(text = "返回", onClick = onBack)
+        }
+    }
+}
