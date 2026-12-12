@@ -31,9 +31,9 @@
 
 以下都是 **2.1.0 在 Wear OS 4（384×384）模拟器上的真实截图**：
 
-| 书架 | 阅读器（沉浸） | 设置 |
-| --- | --- | --- |
-| ![书架](docs/emulator-library.png) | ![阅读器](docs/emulator-reader.png) | 
+| 书架 | 阅读器（沉浸） |
+| --- | --- |
+| ![书架](docs/emulator-library.png) | ![阅读器](docs/emulator-reader.png) |
 
 示例漫画全页预览：
 
