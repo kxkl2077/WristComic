@@ -70,7 +70,7 @@ fun AboutScreen(onBack: () -> Unit) {
                 InfoDivider()
                 InfoRow("开源仓库", "kxkl2077/WristComic")
                 InfoDivider()
-                InfoRow("开源协议", "MIT License")
+                InfoRow("开源协议", "GPL-3.0")
                 InfoDivider()
                 InfoRow("适配平台", "Wear OS 3.0+ 圆形表盘")
             }

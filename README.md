@@ -107,4 +107,4 @@ adb push "samples/星尘快递员.cbz" "/sdcard/Android/data/com.wristcomic/file
 
 - **开发者**：[kxkl2077](https://github.com/kxkl2077)
 - **项目仓库**：[github.com/kxkl2077/WristComic](https://github.com/kxkl2077/WristComic)
-- **开源协议**：MIT License，见 [LICENSE](LICENSE)
+- **开源协议**：GNU General Public License v3.0 (GPL-3.0)，见 [LICENSE](LICENSE)
