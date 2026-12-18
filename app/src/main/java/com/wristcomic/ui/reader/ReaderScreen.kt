@@ -1045,7 +1045,7 @@ fun ReaderScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         AppText("第 ${page + 1} 页加载失败", style = WristType.Label, color = WristColors.Text)
-                        AppText("轻点重试", style = WristType.Caption, color = WristColors.Amber)
+                        AppText("轻点重试", style = WristType.Caption, color = WristColors.Accent)
                     }
                 }
 
@@ -1055,7 +1055,7 @@ fun ReaderScreen(
                             .align(Alignment.BottomCenter)
                             .padding(bottom = viewportHeight * 0.13f)
                             .clip(RoundedCornerShape(50))
-                            .background(WristColors.Amber)
+                            .background(WristColors.Accent)
                             .clickable { chapterNav.onNext?.invoke() }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
@@ -1147,7 +1147,7 @@ fun ReaderScreen(
                         .background(WristColors.HudSurface)
                         .border(
                             0.75.dp,
-                            if (canPick) WristColors.Amber.copy(alpha = 0.45f) else WristColors.CardBorder,
+                            if (canPick) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
                             RoundedCornerShape(50)
                         )
                         .let { mod ->
@@ -1166,7 +1166,7 @@ fun ReaderScreen(
                     AppText(
                         text = if (canPick) "$topLabel ▾" else topLabel,
                         style = WristType.Overline,
-                        color = if (canPick) WristColors.Amber else WristColors.Text.copy(alpha = 0.88f),
+                        color = if (canPick) WristColors.Accent else WristColors.Text.copy(alpha = 0.88f),
                         maxLines = 1,
                         textAlign = TextAlign.Center
                     )
@@ -1216,13 +1216,13 @@ fun ReaderScreen(
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = WristColors.HudSurface,
-                            contentColor = WristColors.Amber
+                            contentColor = WristColors.Accent
                         )
                     ) {
                         AppText(
                             text = "选项",
                             style = WristType.Caption,
-                            color = WristColors.Amber,
+                            color = WristColors.Accent,
                             maxLines = 1
                         )
                     }
@@ -1241,11 +1241,11 @@ fun ReaderScreen(
             val hasChapterBar = chapterNav != null && (chapterNav.canPickChapter || chapterNav.hasPrev || chapterNav.hasNext)
             Column(
                 modifier = Modifier
-                    .padding(bottom = viewportHeight * 0.075f)
-                    .width(viewportWidth * 0.76f)
-                    .clip(RoundedCornerShape(18.dp))
+                    .padding(bottom = viewportHeight * 0.085f)
+                    .width(viewportWidth * 0.70f)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(WristColors.HudSurface)
-                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(18.dp))
+                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(22.dp))
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
@@ -1281,7 +1281,7 @@ fun ReaderScreen(
                             "${displayPage + 1} / $pageCount"
                         },
                         style = WristType.Caption,
-                        color = if (scrubPreviewPage != null) WristColors.Amber else WristColors.Text,
+                        color = if (scrubPreviewPage != null) WristColors.Accent else WristColors.Text,
                         maxLines = 1
                     )
 
@@ -1455,7 +1455,7 @@ private fun ZoomResetBadge(
         AppText(
             text = "${formatScale(currentScale)} · 还原",
             style = WristType.Overline,
-            color = WristColors.Amber,
+            color = WristColors.Accent,
             maxLines = 1
         )
     }
@@ -1476,7 +1476,7 @@ private fun ZoomCycleButton(
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(horizontal = 4.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = if (zoomed) WristColors.Amber else WristColors.Surface.copy(alpha = 0.94f),
+            containerColor = if (zoomed) WristColors.Accent else WristColors.Surface.copy(alpha = 0.94f),
             contentColor = if (zoomed) WristColors.Ink else WristColors.Text
         )
     ) {
@@ -1584,7 +1584,7 @@ private fun ContinuousPage(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     AppText("第 ${page + 1} 页加载失败", style = WristType.Caption, color = WristColors.TextMuted)
-                    AppText("轻点重试", style = WristType.Caption, color = WristColors.Amber)
+                    AppText("轻点重试", style = WristType.Caption, color = WristColors.Accent)
                 }
             }
         }
@@ -1838,13 +1838,13 @@ private fun CompactHudChip(
             .background(
                 when {
                     !enabled -> WristColors.SurfaceHigh.copy(alpha = 0.35f)
-                    highlight -> WristColors.AmberTint
+                    highlight -> WristColors.AccentTint
                     else -> WristColors.SurfaceHigh
                 }
             )
             .border(
                 width = 0.5.dp,
-                color = if (highlight && enabled) WristColors.Amber.copy(alpha = 0.45f) else WristColors.CardBorder,
+                color = if (highlight && enabled) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
                 shape = shape
             )
             .let { if (enabled) it.clickable(onClick = onClick) else it }
@@ -1856,7 +1856,7 @@ private fun CompactHudChip(
             style = WristType.Overline,
             color = when {
                 !enabled -> WristColors.TextMuted.copy(alpha = 0.42f)
-                highlight -> WristColors.Amber
+                highlight -> WristColors.Accent
                 else -> WristColors.Text
             },
             maxLines = 1
@@ -1895,7 +1895,7 @@ private fun ChapterPickerOverlay(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 36.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 44.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item(key = "header") {
@@ -1940,15 +1940,15 @@ private fun ChapterPickerOverlay(
             items(indexed.size, key = { indexed[it].second.id + "#" + indexed[it].first }) { pos ->
                 val (originalIdx, item) = indexed[pos]
                 val active = originalIdx == currentIndex
-                val shape = RoundedCornerShape(14.dp)
+                val shape = RoundedCornerShape(50)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(shape)
-                        .background(if (active) WristColors.AmberTint else WristColors.Surface)
+                        .background(if (active) WristColors.AccentTint else WristColors.Surface)
                         .border(
                             width = if (active) 1.dp else 0.75.dp,
-                            color = if (active) WristColors.Amber.copy(alpha = 0.7f) else WristColors.CardBorder,
+                            color = if (active) WristColors.Accent.copy(alpha = 0.7f) else WristColors.CardBorder,
                             shape = shape
                         )
                         .clickable { onSelect(originalIdx) }
@@ -1960,7 +1960,7 @@ private fun ChapterPickerOverlay(
                         AppText(
                             text = item.title,
                             style = WristType.Label,
-                            color = if (active) WristColors.Amber else WristColors.Text,
+                            color = if (active) WristColors.Accent else WristColors.Text,
                             maxLines = 2
                         )
                         if (item.pageCount > 0) {
@@ -2009,7 +2009,7 @@ private fun CompactOptionChip(
             .background(
                 when {
                     !enabled -> WristColors.Surface.copy(alpha = 0.45f)
-                    selected -> WristColors.Amber
+                    selected -> WristColors.Accent
                     else -> WristColors.SurfaceHigh
                 }
             )
@@ -2108,7 +2108,7 @@ private fun PageScrubber(
 
             if (fraction > 0f) {
                 drawRoundRect(
-                    color = WristColors.Amber,
+                    color = WristColors.Accent,
                     topLeft = Offset(0f, centerY - radius),
                     size = Size((size.width * fraction).coerceAtMost(size.width), trackHeight),
                     cornerRadius = CornerRadius(radius, radius)
@@ -2121,7 +2121,7 @@ private fun PageScrubber(
                 center = Offset(thumbX, centerY)
             )
             drawCircle(
-                color = WristColors.Amber,
+                color = WristColors.Accent,
                 radius = thumbRadius - 2.dp.toPx(),
                 center = Offset(thumbX, centerY)
             )
