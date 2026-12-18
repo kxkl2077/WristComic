@@ -294,11 +294,22 @@ class ComicRepository(context: Context) {
             if (sortedChapters.isEmpty()) continue
             val totalPages = sortedChapters.sumOf { it.pageCount }
             val firstChapter = sortedChapters.first()
-            val coverKey = "cover:${firstChapter.location}"
-            val coverStamp = entryStamp(File(firstChapter.location))
+            val seriesCoverFile = bucket.rootDir?.let { dir ->
+                COVER_EXTENSIONS.asSequence()
+                    .map { File(dir, "cover.$it") }
+                    .firstOrNull { it.isFile && it.length() > 0L }
+            }
+            val coverKey = seriesCoverFile?.let { "coverfile:${it.absolutePath}" }
+                ?: "cover:${firstChapter.location}"
+            val coverStamp = seriesCoverFile?.let { entryStamp(it) }
+                ?: entryStamp(File(firstChapter.location))
             activeCoverKeys += coverKey
             val cover = cachedOrDecodeCover(coverKey, coverStamp, force) {
-                openChapter(firstChapter).use { decodeCover(it) }
+                if (seriesCoverFile != null) {
+                    PageCache.decodeSampled(seriesCoverFile, COVER_WIDTH)
+                } else {
+                    openChapter(firstChapter).use { decodeCover(it) }
+                }
             }
             val comic = Comic(
                 id = bucket.id,
@@ -486,6 +497,59 @@ class ComicRepository(context: Context) {
         }
     }
 
+    suspend fun deleteChapter(comic: Comic, chapter: ComicChapter) = withContext(Dispatchers.IO) {
+        require(comic.kind == ComicKind.SERIES) { "仅多章节漫画支持单独删除章节" }
+        val root = comicsDir.canonicalFile
+        val target = File(chapter.location).absoluteFile
+        val canonicalTarget = target.canonicalFile
+        require(canonicalTarget.toPath().startsWith(root.toPath()) && canonicalTarget != root) {
+            "章节位置发生变化，请刷新书架后重试"
+        }
+        if (target.exists()) {
+            deleteRecursivelyNoFollow(target)
+            check(!target.exists()) { "删除章节未完成，请刷新书架后重试" }
+        }
+        // Clean up empty nested series directory if no chapters remain
+        val parent = target.parentFile
+        if (parent != null && parent.canonicalFile != root && parent.canonicalFile.parentFile == root) {
+            val remaining = parent.listFiles().orEmpty().filterNot {
+                it.name == "album.json" || it.name.startsWith("cover.")
+            }
+            if (remaining.isEmpty()) {
+                deleteRecursivelyNoFollow(parent)
+            }
+        }
+        synchronized(scanLock) {
+            cachedKey = null
+            cachedEntries = null
+            coverCache.clear()
+        }
+    }
+
+    private fun deleteRecursivelyNoFollow(target: File) {
+        java.nio.file.Files.walkFileTree(
+            target.toPath(),
+            object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                override fun visitFile(
+                    path: java.nio.file.Path,
+                    attrs: java.nio.file.attribute.BasicFileAttributes
+                ): java.nio.file.FileVisitResult {
+                    java.nio.file.Files.delete(path)
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+
+                override fun postVisitDirectory(
+                    path: java.nio.file.Path,
+                    error: java.io.IOException?
+                ): java.nio.file.FileVisitResult {
+                    if (error != null) throw error
+                    java.nio.file.Files.delete(path)
+                    return java.nio.file.FileVisitResult.CONTINUE
+                }
+            }
+        )
+    }
+
     private fun scanDemo(force: Boolean): ScannedComic? {
         return AssetsComicSource(appContext).use { source ->
             if (source.pageCount == 0) {
@@ -542,6 +606,7 @@ class ComicRepository(context: Context) {
 
     private companion object {
         val ARCHIVE_EXTENSIONS = setOf("cbz", "zip")
+        val COVER_EXTENSIONS = listOf("webp", "jpg", "jpeg", "png")
         const val COVER_WIDTH = 320
     }
 }

@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.wristcomic.data.AccentTheme
 import com.wristcomic.data.Comic
 import com.wristcomic.data.ComicChapter
 import com.wristcomic.data.ComicEntry
@@ -15,6 +16,7 @@ import com.wristcomic.data.DownloadAwareComicSource
 import com.wristcomic.data.PageCache
 import com.wristcomic.data.PageFitMode
 import com.wristcomic.data.ProgressStore
+import com.wristcomic.data.ReaderBackground
 import com.wristcomic.data.ReaderSettings
 import com.wristcomic.data.ReadingDirection
 import com.wristcomic.data.ReadingMode
@@ -101,6 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var cachedApiKey: String? = null
 
     private val downloadGate = Semaphore(2)
+    private val downloadJobs = ConcurrentHashMap<String, Job>()
 
     private var refreshJob: Job? = null
     private var discoverJob: Job? = null
@@ -256,6 +259,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun lastOnlineChapterId(albumId: String): String? =
+        progress.lastChapterId("online:$albumId")
+
+    fun saveOnlineAlbumChapter(albumId: String, chapterId: String) {
+        progress.setLastChapterId("online:$albumId", chapterId)
+        progress.markOpened("online:$chapterId")
+    }
+
+    suspend fun deleteChapter(comic: Comic, chapter: ComicChapter): String? {
+        return try {
+            repository.deleteChapter(comic, chapter)
+            progress.clear(chapter.id)
+            PageCache.evictComic(chapter.id)
+            _downloads.update { tasks -> tasks.filterNot { it.folderPath == chapter.location } }
+            refresh(showLoading = false)
+            null
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            error.message ?: "删除章节失败，请重试"
+        }
+    }
+
     suspend fun deleteComic(comic: Comic): String? {
         return try {
             repository.delete(comic)
@@ -307,6 +333,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun setAnimations(enabled: Boolean) {
         settingsStore.animations = enabled
         _settings.value = settingsStore.load()
+    }
+
+    fun setAccentTheme(theme: AccentTheme) {
+        settingsStore.accentTheme = theme
+        _settings.value = settingsStore.load()
+    }
+
+    fun setReaderBackground(background: ReaderBackground) {
+        settingsStore.readerBackground = background
+        _settings.value = settingsStore.load()
+    }
+
+    suspend fun testConnection(): Result<Long> = withContext(Dispatchers.IO) {
+        runCatching { api().ping() }
     }
 
     fun setApiBase(value: String) {
@@ -534,17 +574,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return result
     }
 
-    fun enqueueDownloads(albumId: String, albumName: String, chapters: List<OnlineChapter>): Int {
+    fun enqueueDownloads(
+        albumId: String,
+        albumName: String,
+        chapters: List<OnlineChapter>,
+        coverUrl: String? = null
+    ): Int {
         var added = 0
         for (chapter in chapters) {
-            if (enqueueDownload(albumId, albumName, chapter)) {
+            if (enqueueDownload(albumId, albumName, chapter, coverUrl)) {
                 added++
             }
         }
         return added
     }
 
-    fun enqueueDownload(albumId: String, albumName: String, chapter: OnlineChapter): Boolean {
+    fun enqueueDownload(
+        albumId: String,
+        albumName: String,
+        chapter: OnlineChapter,
+        coverUrl: String? = null
+    ): Boolean {
         val key = "copy:$albumId:${chapter.chapterId}"
         if (_downloads.value.any { it.key == key && it.state != DownloadState.FAILED }) {
             return false
@@ -560,50 +610,74 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _downloads.update { list -> list.filterNot { it.key == key } + task }
         runCatching { downloader.chapterFolder(albumName, chapter).mkdirs() }
 
-        viewModelScope.launch {
-            downloadGate.withPermit {
-                updateTask(key) { it.copy(state = DownloadState.RUNNING) }
-                runCatching {
-                    downloader.download(albumId, albumName, chapter, api()) { done, total ->
-                        updateTask(key) {
-                            it.copy(donePages = done, totalPages = total, state = DownloadState.RUNNING)
+        val job = viewModelScope.launch {
+            try {
+                downloadGate.withPermit {
+                    updateTask(key) { it.copy(state = DownloadState.RUNNING) }
+                    runCatching {
+                        downloader.download(albumId, albumName, chapter, api(), coverUrl) { done, total ->
+                            updateTask(key) {
+                                it.copy(donePages = done, totalPages = total, state = DownloadState.RUNNING)
+                            }
                         }
-                    }
-                }.fold(
-                    onSuccess = { folder ->
-                        updateTask(key) {
-                            it.copy(
-                                state = DownloadState.DONE,
-                                folderPath = folder.absolutePath,
-                                message = null
-                            )
+                    }.fold(
+                        onSuccess = { folder ->
+                            updateTask(key) {
+                                it.copy(
+                                    state = DownloadState.DONE,
+                                    folderPath = folder.absolutePath,
+                                    message = null
+                                )
+                            }
+                            refresh(showLoading = false)
+                        },
+                        onFailure = { error ->
+                            if (error is CancellationException) throw error
+                            updateTask(key) {
+                                it.copy(
+                                    state = DownloadState.FAILED,
+                                    message = error.message ?: "下载失败"
+                                )
+                            }
                         }
-                        refresh(showLoading = false)
-                    },
-                    onFailure = { error ->
-                        updateTask(key) {
-                            it.copy(
-                                state = DownloadState.FAILED,
-                                message = error.message ?: "下载失败"
-                            )
-                        }
-                    }
-                )
+                    )
+                }
+            } finally {
+                downloadJobs.remove(key)
             }
         }
+        downloadJobs[key] = job
         return true
     }
 
+    fun cancelDownload(key: String) {
+        downloadJobs.remove(key)?.cancel()
+        _downloads.update { list -> list.filterNot { it.key == key } }
+    }
+
+    fun cancelAllDownloads() {
+        val activeKeys = _downloads.value
+            .filter { it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING }
+            .map { it.key }
+        for (key in activeKeys) {
+            downloadJobs.remove(key)?.cancel()
+        }
+        _downloads.update { list -> list.filterNot { it.key in activeKeys } }
+    }
+
     fun retryDownload(task: DownloadTask) {
+        downloadJobs.remove(task.key)?.cancel()
         _downloads.update { list -> list.filterNot { it.key == task.key } }
         enqueueDownload(
             albumId = task.albumId,
             albumName = task.albumName,
-            chapter = OnlineChapter(chapterId = task.chapterId, name = task.chapterName, sort = 0)
+            chapter = OnlineChapter(chapterId = task.chapterId, name = task.chapterName, sort = 0),
+            coverUrl = _online.value.album?.takeIf { it.id == task.albumId }?.coverUrl
         )
     }
 
     fun removeDownload(key: String) {
+        downloadJobs.remove(key)?.cancel()
         _downloads.update { list -> list.filterNot { it.key == key } }
     }
 

@@ -31,10 +31,13 @@ fun DownloadsScreen(
     tasks: List<DownloadTask>,
     onBack: () -> Unit,
     onRetry: (DownloadTask) -> Unit,
+    onCancel: (String) -> Unit,
+    onCancelAll: () -> Unit,
     onRemove: (String) -> Unit
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val active = tasks.filter { it.state != DownloadState.DONE }
+    val runningOrQueued = active.filter { it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING }
     val completed = tasks.filter { it.state == DownloadState.DONE }
 
     WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
@@ -44,6 +47,16 @@ fun DownloadsScreen(
                 subtitle = if (tasks.isEmpty()) "支持在作品详情里多选批量缓存" else "${completed.size} 已完成 · ${active.size} 进行中",
                 onBack = onBack
             )
+        }
+        if (runningOrQueued.size >= 2) {
+            item {
+                PillButton(
+                    text = "全部取消 (${runningOrQueued.size})",
+                    onClick = onCancelAll,
+                    danger = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
         if (tasks.isEmpty()) {
             item {
@@ -61,20 +74,39 @@ fun DownloadsScreen(
         if (active.isNotEmpty()) {
             item { SectionHeading(title = "进行中", trailing = "${active.size}") }
             active.forEach { task ->
-                item(key = task.key) { TaskCard(task, { onRetry(task) }, { onRemove(task.key) }) }
+                item(key = task.key) {
+                    TaskCard(
+                        task = task,
+                        onRetry = { onRetry(task) },
+                        onCancel = { onCancel(task.key) },
+                        onRemove = { onRemove(task.key) }
+                    )
+                }
             }
         }
         if (completed.isNotEmpty()) {
             item { SectionHeading(title = "已保存", trailing = "${completed.size}") }
             completed.forEach { task ->
-                item(key = task.key) { TaskCard(task, { onRetry(task) }, { onRemove(task.key) }) }
+                item(key = task.key) {
+                    TaskCard(
+                        task = task,
+                        onRetry = { onRetry(task) },
+                        onCancel = { onCancel(task.key) },
+                        onRemove = { onRemove(task.key) }
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun TaskCard(task: DownloadTask, onRetry: () -> Unit, onRemove: () -> Unit) {
+private fun TaskCard(
+    task: DownloadTask,
+    onRetry: () -> Unit,
+    onCancel: () -> Unit,
+    onRemove: () -> Unit
+) {
     WristCard(radius = 20.dp, contentPadding = PaddingValues(11.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -103,13 +135,19 @@ private fun TaskCard(task: DownloadTask, onRetry: () -> Unit, onRemove: () -> Un
                 AppText(it, style = WristType.Caption, color = WristColors.Coral, maxLines = 3)
             }
         }
-        if (task.state != DownloadState.RUNNING) {
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (task.state == DownloadState.FAILED) {
-                    PillButton("重试", onRetry, selected = true, modifier = Modifier.weight(1f))
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            when (task.state) {
+                DownloadState.QUEUED, DownloadState.RUNNING -> {
+                    PillButton("取消", onCancel, danger = true, modifier = Modifier.fillMaxWidth())
                 }
-                PillButton("移除", onRemove, modifier = Modifier.weight(1f))
+                DownloadState.FAILED -> {
+                    PillButton("重试", onRetry, selected = true, modifier = Modifier.weight(1f))
+                    PillButton("移除", onRemove, modifier = Modifier.weight(1f))
+                }
+                DownloadState.DONE -> {
+                    PillButton("移除", onRemove, modifier = Modifier.fillMaxWidth())
+                }
             }
         }
     }

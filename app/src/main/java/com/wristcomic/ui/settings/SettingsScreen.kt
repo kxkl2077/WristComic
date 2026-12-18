@@ -23,6 +23,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,7 +37,9 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.BuildConfig
+import com.wristcomic.data.AccentTheme
 import com.wristcomic.data.PageFitMode
+import com.wristcomic.data.ReaderBackground
 import com.wristcomic.data.ReaderSettings
 import com.wristcomic.data.ReadingDirection
 import com.wristcomic.data.ReadingMode
@@ -50,6 +53,7 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -66,8 +70,11 @@ fun SettingsScreen(
     onKeepScreenOnChange: (Boolean) -> Unit,
     onShowHintsChange: (Boolean) -> Unit,
     onAnimationsChange: (Boolean) -> Unit,
+    onAccentThemeChange: (AccentTheme) -> Unit,
+    onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onApiBaseChange: (String) -> Unit,
     onResetApiBase: () -> Unit,
+    onTestConnection: suspend () -> Result<Long>,
     onClearAllProgress: () -> Unit
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
@@ -75,6 +82,9 @@ fun SettingsScreen(
     var connectionExpanded by remember { mutableStateOf(false) }
     var storageExpanded by remember { mutableStateOf(false) }
     var apiField by remember(apiBase) { mutableStateOf(apiBase) }
+    var testingConnection by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(clearArmed) {
         if (clearArmed) {
@@ -85,6 +95,43 @@ fun SettingsScreen(
 
     WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
         item { ScreenHeader(title = "设置", subtitle = "阅读与源设置", onBack = onBack) }
+        item { SectionHeading(title = "外观与主题") }
+        item {
+            WristCard(radius = 20.dp, contentPadding = PaddingValues(11.dp)) {
+                AppText("强调色", style = WristType.Label)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    AccentTheme.entries.forEach { preset ->
+                        PillButton(
+                            text = preset.label,
+                            selected = settings.accentTheme == preset,
+                            onClick = { onAccentThemeChange(preset) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                AppText("阅读背景", style = WristType.Label)
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    ReaderBackground.entries.forEach { bg ->
+                        PillButton(
+                            text = bg.label,
+                            selected = settings.readerBackground == bg,
+                            onClick = { onReaderBackgroundChange(bg) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
         item { SectionHeading(title = "阅读习惯") }
         item {
             ToggleRow(
@@ -149,8 +196,44 @@ fun SettingsScreen(
                     selected = true,
                     modifier = Modifier.fillMaxWidth(),
                     animate = settings.animations,
-                    onClick = { onApiBaseChange(apiField) }
+                    onClick = {
+                        onApiBaseChange(apiField)
+                        testResult = null
+                    }
                 )
+            }
+            item {
+                PillButton(
+                    text = if (testingConnection) "正在测试…" else "测试连接",
+                    tinted = true,
+                    enabled = !testingConnection,
+                    modifier = Modifier.fillMaxWidth(),
+                    animate = settings.animations,
+                    onClick = {
+                        onApiBaseChange(apiField)
+                        testingConnection = true
+                        testResult = null
+                        scope.launch {
+                            val result = onTestConnection()
+                            testResult = result.fold(
+                                onSuccess = { ms -> true to "连接正常 · ${ms}ms" },
+                                onFailure = { err -> false to (err.message ?: "连接失败") }
+                            )
+                            testingConnection = false
+                        }
+                    }
+                )
+            }
+            testResult?.let { (ok, msg) ->
+                item {
+                    AppText(
+                        text = msg,
+                        style = WristType.Caption,
+                        color = if (ok) WristColors.Mint else WristColors.Coral,
+                        maxLines = 3,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                    )
+                }
             }
             item {
                 PillButton(
@@ -160,6 +243,7 @@ fun SettingsScreen(
                     onClick = {
                         apiField = CopyMangaApi.DEFAULT_API_BASE
                         onResetApiBase()
+                        testResult = null
                     }
                 )
             }

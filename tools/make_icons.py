@@ -7,9 +7,9 @@ ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / "app" / "src" / "main" / "res"
 DOCS = ROOT / "docs"
 
-INK = (11, 14, 26, 255)
-AMBER = (255, 180, 84, 255)
-SKY = (127, 209, 255, 255)
+INK = (11, 15, 26, 255)
+ACCENT = (130, 177, 255, 255)
+MINT = (94, 234, 212, 255)
 
 DENSITIES = {
     "mdpi": 48,
@@ -37,7 +37,7 @@ def draw_icon(size: int, round_icon: bool) -> Image.Image:
         84 * scale,
         82 * scale,
     )
-    draw.rounded_rectangle(panel, radius=10 * scale, fill=AMBER)
+    draw.rounded_rectangle(panel, radius=10 * scale, fill=ACCENT)
 
     # Left page.
     draw.rounded_rectangle(
@@ -69,7 +69,7 @@ def draw_icon(size: int, round_icon: bool) -> Image.Image:
         (72 * scale, 28 * scale),
         (79.5 * scale, 25.5 * scale),
     ]
-    draw.polygon(spark, fill=SKY)
+    draw.polygon(spark, fill=MINT)
     return image
 
 

@@ -94,11 +94,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.data.CachedPage
 import com.wristcomic.data.Comic
 import com.wristcomic.data.ComicSource
 import com.wristcomic.data.PageCache
 import com.wristcomic.data.PageFitMode
+import com.wristcomic.data.ReaderBackground
 import com.wristcomic.data.ReaderSettings
 import com.wristcomic.data.ReadingDirection
 import com.wristcomic.data.ReadingMode
@@ -170,15 +175,21 @@ fun ReaderScreen(
     onReadingModeChange: (ReadingMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
+    onReaderBackgroundChange: (ReaderBackground) -> Unit = {},
     onPageChanged: (Int) -> Unit,
     onBack: () -> Unit
 ) {
+    val canvasColor = if (settings.readerBackground == ReaderBackground.SOFT_GRAY) {
+        WristColors.ReaderSoftGray
+    } else {
+        WristColors.ReaderOled
+    }
     val pageCount = source.pageCount
     if (pageCount <= 0) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black),
+                .background(canvasColor),
             contentAlignment = Alignment.Center
         ) {
             Column(
@@ -271,8 +282,10 @@ fun ReaderScreen(
     }
 
     val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        runCatching { focusRequester.requestFocus() }
+    LaunchedEffect(optionsOpen, chaptersOpen) {
+        if (!optionsOpen && !chaptersOpen) {
+            runCatching { focusRequester.requestFocus() }
+        }
     }
 
     LaunchedEffect(toastTick, toastMessage) {
@@ -345,7 +358,7 @@ fun ReaderScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(canvasColor)
             .onSizeChanged { containerSize = it }
             .focusRequester(focusRequester)
             .focusable()
@@ -1396,6 +1409,10 @@ fun ReaderScreen(
                 onSelectZoom = { zoom ->
                     setZoomPreset(zoom)
                 },
+                onReaderBackgroundChange = { bg ->
+                    onReaderBackgroundChange(bg)
+                    showToast("背景：${bg.label}")
+                },
                 onOpenChapters = if (chapterNav?.canPickChapter == true) {
                     {
                         optionsOpen = false
@@ -1651,6 +1668,7 @@ private fun ReaderOptionsOverlay(
     onPageFitModeChange: (PageFitMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
     onSelectZoom: (Float) -> Unit,
+    onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onOpenChapters: (() -> Unit)?,
     onClose: () -> Unit
 ) {
@@ -1739,6 +1757,25 @@ private fun ReaderOptionsOverlay(
                         modifier = Modifier.weight(1f)
                     )
                 }
+            }
+
+            OptionGroupLabel("阅读背景")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactOptionChip(
+                    label = ReaderBackground.OLED_BLACK.label,
+                    selected = settings.readerBackground == ReaderBackground.OLED_BLACK,
+                    onClick = { onReaderBackgroundChange(ReaderBackground.OLED_BLACK) },
+                    modifier = Modifier.weight(1f)
+                )
+                CompactOptionChip(
+                    label = ReaderBackground.SOFT_GRAY.label,
+                    selected = settings.readerBackground == ReaderBackground.SOFT_GRAY,
+                    onClick = { onReaderBackgroundChange(ReaderBackground.SOFT_GRAY) },
+                    modifier = Modifier.weight(1f)
+                )
             }
 
             OptionGroupLabel("画面缩放")
@@ -1864,6 +1901,7 @@ private fun CompactHudChip(
     }
 }
 
+@OptIn(ExperimentalWearFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun ChapterPickerOverlay(
     comicTitle: String,
@@ -1880,7 +1918,13 @@ private fun ChapterPickerOverlay(
     val initialVisible = remember(indexed, currentIndex) {
         indexed.indexOfFirst { it.first == currentIndex }.coerceAtLeast(0)
     }
-    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialVisible)
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = initialVisible)
+    val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        runCatching { focusRequester.requestFocus() }
+    }
 
     LaunchedEffect(reversed, currentIndex) {
         val target = indexed.indexOfFirst { it.first == currentIndex }.coerceAtLeast(0)
@@ -1892,10 +1936,24 @@ private fun ChapterPickerOverlay(
             .fillMaxSize()
             .background(WristColors.Scrim)
     ) {
-        LazyColumn(
+        ScalingLazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 28.dp, bottom = 44.dp),
+            autoCentering = null,
+            scalingParams = ScalingLazyColumnDefaults.scalingParams(
+                edgeScale = 0.76f,
+                edgeAlpha = 0.55f,
+                minElementHeight = 0.2f,
+                maxElementHeight = 0.7f
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                .onRotaryScrollEvent { event ->
+                    scope.launch { listState.scrollBy(event.verticalScrollPixels) }
+                    true
+                }
+                .focusRequester(focusRequester)
+                .focusable(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 44.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             item(key = "header") {

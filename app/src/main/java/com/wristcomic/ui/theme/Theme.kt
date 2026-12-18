@@ -4,36 +4,49 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.wristcomic.data.AccentTheme
 
 /**
  * Nordic Night OLED palette crafted for circular Wear OS screens:
- * true black rim, subtle top-lit midnight glass surfaces, calm periwinkle blue accent.
+ * true black rim, subtle top-lit midnight glass surfaces, configurable calm accent.
  */
 object WristColors {
     val Background = Color(0xFF000000)
-    val AmbientGlow = Color(0xFF10192D)
+    var AmbientGlow by mutableStateOf(Color(0xFF10192D))
+        private set
     val Surface = Color(0xFF121620)
     val SurfaceHigh = Color(0xFF1C2231)
     val CardBorder = Color(0x20DCE8FF)
     val CardBorderSubtle = Color(0x12DCE8FF)
     val Outline = Color(0xFF2B3447)
 
-    // Primary calm accent: Periwinkle Glacier Blue
-    val Accent = Color(0xFF82B1FF)
-    val AccentDeep = Color(0xFF4F86F7)
-    val AccentTint = Color(0xFF16243F)
-    val AccentSoft = Color(0xFFBCD4FF)
+    // Switchable calm accent
+    var Accent by mutableStateOf(Color(0xFF82B1FF))
+        private set
+    var AccentDeep by mutableStateOf(Color(0xFF4F86F7))
+        private set
+    var AccentTint by mutableStateOf(Color(0xFF16243F))
+        private set
+    var AccentSoft by mutableStateOf(Color(0xFFBCD4FF))
+        private set
 
     // Semantic tints
     val Mint = Color(0xFF5EEAD4)
     val MintTint = Color(0xFF0F2A28)
     val Coral = Color(0xFFFB7185)
     val CoralTint = Color(0xFF2D141C)
+
+    // Reader surface presets
+    val ReaderOled = Color(0xFF000000)
+    val ReaderSoftGray = Color(0xFF1B1E24)
 
     // Typography & overlays
     val Text = Color(0xFFF8FAFC)
@@ -42,6 +55,32 @@ object WristColors {
     val Scrim = Color(0xF204060A)
     val HudSurface = Color(0xE810141F)
     val Ink = Color(0xFF070D1A)
+
+    fun applyAccent(theme: AccentTheme) {
+        when (theme) {
+            AccentTheme.GLACIER -> {
+                AmbientGlow = Color(0xFF10192D)
+                Accent = Color(0xFF82B1FF)
+                AccentDeep = Color(0xFF4F86F7)
+                AccentTint = Color(0xFF16243F)
+                AccentSoft = Color(0xFFBCD4FF)
+            }
+            AccentTheme.MINT -> {
+                AmbientGlow = Color(0xFF0D2020)
+                Accent = Color(0xFF5EEAD4)
+                AccentDeep = Color(0xFF2DD4BF)
+                AccentTint = Color(0xFF102A28)
+                AccentSoft = Color(0xFFA7F3E8)
+            }
+            AccentTheme.WARM_WHITE -> {
+                AmbientGlow = Color(0xFF1C1A17)
+                Accent = Color(0xFFE7DFD3)
+                AccentDeep = Color(0xFFCBBFAD)
+                AccentTint = Color(0xFF252320)
+                AccentSoft = Color(0xFFF5EFE6)
+            }
+        }
+    }
 }
 
 object WristType {
@@ -90,7 +129,11 @@ object WristType {
 }
 
 @Composable
-fun WristComicTheme(content: @Composable () -> Unit) {
+fun WristComicTheme(
+    accentTheme: AccentTheme = AccentTheme.GLACIER,
+    content: @Composable () -> Unit
+) {
+    WristColors.applyAccent(accentTheme)
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = WristColors.Accent,

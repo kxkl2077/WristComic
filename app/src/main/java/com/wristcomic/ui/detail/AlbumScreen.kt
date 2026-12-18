@@ -63,6 +63,7 @@ fun AlbumScreen(
     state: OnlineUiState,
     downloads: List<DownloadTask>,
     downloadedIds: Set<String>,
+    lastReadChapterId: String? = null,
     onBack: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onReadChapter: (OnlineChapter) -> Unit,
@@ -75,12 +76,17 @@ fun AlbumScreen(
     var briefExpanded by remember(album?.id) { mutableStateOf(false) }
     var batchMode by remember(album?.id, album?.activeGroup) { mutableStateOf(false) }
     var selectedIds by remember(album?.id, album?.activeGroup) { mutableStateOf<Set<String>>(emptySet()) }
+    var activeSegment by remember(album?.id, album?.activeGroup) { mutableStateOf(0) }
     var queuedNotice by remember(album?.id) { mutableStateOf<String?>(null) }
 
     val downloadMap = remember(downloads) { downloads.associateBy { it.key } }
-    val visibleChapters = remember(album?.chapters, reverseOrder) {
-        val chapters = album?.chapters.orEmpty()
-        if (reverseOrder) chapters.asReversed() else chapters
+    val allChapters = album?.chapters.orEmpty()
+    val resumeChapter = remember(allChapters, lastReadChapterId) {
+        if (lastReadChapterId.isNullOrBlank()) null
+        else allChapters.firstOrNull { it.chapterId == lastReadChapterId }
+    }
+    val visibleChapters = remember(allChapters, reverseOrder) {
+        if (reverseOrder) allChapters.asReversed() else allChapters
     }
 
     BackHandler(enabled = batchMode) {
@@ -90,18 +96,39 @@ fun AlbumScreen(
     // ---------------- Batch Chapter Selection View ----------------
     if (batchMode && album != null) {
         val batchListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
-        val selectableIds = remember(album.chapters, downloadedIds, downloadMap) {
-            album.chapters
-                .filter { ch ->
-                    val task = downloadMap["copy:${album.id}:${ch.chapterId}"]
-                    val alreadyCached = ch.chapterId in downloadedIds || task?.state == DownloadState.DONE
-                    val busy = task?.state == DownloadState.QUEUED || task?.state == DownloadState.RUNNING
-                    !alreadyCached && !busy
-                }
-                .map { it.chapterId }
-                .toSet()
+        val segmentSize = 30
+        val useSegments = allChapters.size > segmentSize
+        val segmentCount = if (useSegments) (allChapters.size + segmentSize - 1) / segmentSize else 1
+        val safeSegment = activeSegment.coerceIn(0, (segmentCount - 1).coerceAtLeast(0))
+
+        val isSelectable: (OnlineChapter) -> Boolean = { ch ->
+            val task = downloadMap["copy:${album.id}:${ch.chapterId}"]
+            val alreadyCached = ch.chapterId in downloadedIds || task?.state == DownloadState.DONE
+            val busy = task?.state == DownloadState.QUEUED || task?.state == DownloadState.RUNNING
+            !alreadyCached && !busy
         }
-        val allSelected = selectableIds.isNotEmpty() && selectedIds.containsAll(selectableIds)
+
+        val selectableIds = remember(allChapters, downloadedIds, downloadMap) {
+            allChapters.filter(isSelectable).map { it.chapterId }.toSet()
+        }
+        val segmentChapters = remember(allChapters, safeSegment, useSegments, reverseOrder) {
+            val base = if (useSegments) {
+                val start = safeSegment * segmentSize
+                val end = (start + segmentSize).coerceAtMost(allChapters.size)
+                allChapters.subList(start, end)
+            } else {
+                allChapters
+            }
+            if (reverseOrder) base.asReversed() else base
+        }
+        val segmentSelectableIds = remember(segmentChapters, downloadedIds, downloadMap) {
+            segmentChapters.filter(isSelectable).map { it.chapterId }.toSet()
+        }
+        val allSegmentSelected = segmentSelectableIds.isNotEmpty() && selectedIds.containsAll(segmentSelectableIds)
+        val resumeIndex = remember(allChapters, lastReadChapterId) {
+            if (lastReadChapterId.isNullOrBlank()) -1
+            else allChapters.indexOfFirst { it.chapterId == lastReadChapterId }
+        }
 
         WearPageScaffold(
             listState = batchListState,
@@ -116,7 +143,7 @@ fun AlbumScreen(
                     PillButton(
                         text = if (selectedIds.isEmpty()) "请点选章节" else "下载已选 (${selectedIds.size} 话)",
                         onClick = {
-                            val chosen = album.chapters.filter { it.chapterId in selectedIds }
+                            val chosen = allChapters.filter { it.chapterId in selectedIds }
                             if (chosen.isNotEmpty()) {
                                 val count = onDownloadChapters(chosen)
                                 queuedNotice = if (count > 0) "已加入 $count 话到离线队列" else "所选章节已在队列中"
@@ -144,12 +171,20 @@ fun AlbumScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     PillButton(
-                        text = if (allSelected) "取消全选" else "全选未缓",
-                        onClick = {
-                            selectedIds = if (allSelected) emptySet() else selectableIds
+                        text = if (allSegmentSelected) {
+                            if (useSegments) "取消本段" else "取消全选"
+                        } else {
+                            if (useSegments) "全选本段" else "全选未缓"
                         },
-                        tinted = !allSelected,
-                        enabled = selectableIds.isNotEmpty(),
+                        onClick = {
+                            selectedIds = if (allSegmentSelected) {
+                                selectedIds - segmentSelectableIds
+                            } else {
+                                selectedIds + segmentSelectableIds
+                            }
+                        },
+                        tinted = !allSegmentSelected,
+                        enabled = segmentSelectableIds.isNotEmpty(),
                         modifier = Modifier.weight(1f)
                     )
                     PillButton(
@@ -160,7 +195,53 @@ fun AlbumScreen(
                 }
             }
 
-            items(items = visibleChapters, key = { "pick:${it.chapterId}" }) { chapter ->
+            if (resumeIndex >= 0) {
+                item {
+                    val fromResumeIds = allChapters
+                        .subList(resumeIndex, allChapters.size)
+                        .filter(isSelectable)
+                        .map { it.chapterId }
+                        .toSet()
+                    PillButton(
+                        text = "从上次往后选 (${fromResumeIds.size} 话)",
+                        onClick = { selectedIds = selectedIds + fromResumeIds },
+                        enabled = fromResumeIds.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            if (useSegments) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val startNo = safeSegment * segmentSize + 1
+                        val endNo = ((safeSegment + 1) * segmentSize).coerceAtMost(allChapters.size)
+                        PillButton(
+                            text = "上段",
+                            onClick = { activeSegment = (safeSegment - 1).coerceAtLeast(0) },
+                            enabled = safeSegment > 0,
+                            modifier = Modifier.weight(0.8f)
+                        )
+                        StatusBadge(
+                            text = "$startNo-$endNo",
+                            containerColor = WristColors.SurfaceHigh,
+                            contentColor = WristColors.Text
+                        )
+                        PillButton(
+                            text = "下段",
+                            onClick = { activeSegment = (safeSegment + 1).coerceAtMost(segmentCount - 1) },
+                            enabled = safeSegment < segmentCount - 1,
+                            modifier = Modifier.weight(0.8f)
+                        )
+                    }
+                }
+            }
+
+            items(items = segmentChapters, key = { "pick:${it.chapterId}" }) { chapter ->
                 val task = downloadMap["copy:${album.id}:${chapter.chapterId}"]
                 val alreadyCached = chapter.chapterId in downloadedIds || task?.state == DownloadState.DONE
                 val busy = task?.state == DownloadState.QUEUED || task?.state == DownloadState.RUNNING
@@ -265,12 +346,18 @@ fun AlbumScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    album.chapters.firstOrNull()?.let { first ->
+                    val primaryTarget = resumeChapter ?: album.chapters.firstOrNull()
+                    if (primaryTarget != null) {
+                        val primaryLabel = if (resumeChapter != null) {
+                            "续读 ${resumeChapter.name.take(5)}"
+                        } else {
+                            "开始阅读"
+                        }
                         PillButton(
-                            text = "开始阅读",
-                            onClick = { onReadChapter(first) },
+                            text = primaryLabel,
+                            onClick = { onReadChapter(primaryTarget) },
                             selected = true,
-                            modifier = Modifier.weight(1.15f)
+                            modifier = Modifier.weight(1.2f)
                         )
                     }
                     PillButton(
@@ -281,7 +368,7 @@ fun AlbumScreen(
                         },
                         tinted = true,
                         enabled = album.chapters.isNotEmpty(),
-                        modifier = Modifier.weight(0.85f)
+                        modifier = Modifier.weight(0.8f)
                     )
                 }
             }
@@ -358,9 +445,11 @@ fun AlbumScreen(
                 items(items = visibleChapters, key = { it.chapterId }) { chapter ->
                     val task = downloadMap["copy:${album.id}:${chapter.chapterId}"]
                     val cached = chapter.chapterId in downloadedIds || task?.state == DownloadState.DONE
+                    val isLastRead = chapter.chapterId == lastReadChapterId
                     ChapterChipRow(
                         chapter = chapter,
                         cached = cached,
+                        isLastRead = isLastRead,
                         task = task,
                         onClick = { onReadChapter(chapter) }
                     )
@@ -401,6 +490,7 @@ private fun CoverThumb(url: String, loadCover: suspend (String, Int) -> Bitmap?)
 private fun ChapterChipRow(
     chapter: OnlineChapter,
     cached: Boolean,
+    isLastRead: Boolean,
     task: DownloadTask?,
     onClick: () -> Unit
 ) {
@@ -410,8 +500,12 @@ private fun ChapterChipRow(
             .fillMaxWidth()
             .heightIn(min = 42.dp)
             .clip(shape)
-            .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
+            .background(if (isLastRead) WristColors.AccentTint else WristColors.Surface)
+            .border(
+                width = if (isLastRead) 1.dp else 0.75.dp,
+                color = if (isLastRead) WristColors.Accent.copy(alpha = 0.55f) else WristColors.CardBorder,
+                shape = shape
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 13.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -420,6 +514,7 @@ private fun ChapterChipRow(
         AppText(
             text = chapter.name,
             style = WristType.Label,
+            color = if (isLastRead) WristColors.AccentSoft else WristColors.Text,
             maxLines = 1,
             modifier = Modifier.weight(1f)
         )
@@ -434,6 +529,9 @@ private fun ChapterChipRow(
             }
             cached -> {
                 StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+            }
+            isLastRead -> {
+                StatusBadge("上次")
             }
             task?.state == DownloadState.FAILED -> {
                 StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)

@@ -78,6 +78,7 @@ class ChapterDownloader(private val comicsDir: File) {
         albumName: String,
         chapter: OnlineChapter,
         api: CopyMangaApi,
+        coverUrl: String? = null,
         onProgress: (done: Int, total: Int) -> Unit
     ): File = withContext(Dispatchers.IO) {
         val detail = api.chapter(albumId, chapter.chapterId)
@@ -90,10 +91,11 @@ class ChapterDownloader(private val comicsDir: File) {
             throw CopyMangaApiException("无法创建下载目录")
         }
 
-        // Write album metadata into the series root when using nested layout
+        // Write album metadata & cover into the series root when using nested layout
         val parentDir = folder.parentFile
         if (parentDir != null && parentDir != comicsDir) {
             writeAlbumMeta(File(parentDir, "album.json"), albumId, albumName)
+            saveCoverIfMissing(parentDir, coverUrl, api)
         }
 
         val total = detail.images.size
@@ -142,6 +144,23 @@ class ChapterDownloader(private val comicsDir: File) {
 
         writeMeta(metaFile, albumId, albumName, chapter, total, completed = true)
         folder
+    }
+
+    private fun saveCoverIfMissing(seriesDir: File, coverUrl: String?, api: CopyMangaApi) {
+        if (coverUrl.isNullOrBlank()) return
+        val existing = EXTENSIONS.any { File(seriesDir, "cover.$it").let { f -> f.isFile && f.length() > 0L } }
+        if (existing) return
+        runCatching {
+            val bytes = api.fetchImage(coverUrl)
+            val ext = detectImageExtension(bytes) ?: "jpg"
+            val target = File(seriesDir, "cover.$ext")
+            val temp = File(seriesDir, "cover.$ext.tmp")
+            temp.writeBytes(bytes)
+            if (!temp.renameTo(target)) {
+                temp.copyTo(target, overwrite = true)
+                temp.delete()
+            }
+        }
     }
 
     private fun writeAlbumMeta(metaFile: File, albumId: String, albumName: String) {

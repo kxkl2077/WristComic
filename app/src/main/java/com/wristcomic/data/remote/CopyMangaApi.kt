@@ -166,6 +166,18 @@ class CopyMangaApi(apiBaseUrl: String = DEFAULT_API_BASE) {
         )
     }
 
+    fun ping(): Long {
+        val start = System.currentTimeMillis()
+        val url = buildUrl("api", "v3", "comics") {
+            addQueryParameter("limit", "1")
+            addQueryParameter("offset", "0")
+            addQueryParameter("ordering", "-popular")
+            addQueryParameter("_update", "true")
+        }
+        requestResults(url)
+        return (System.currentTimeMillis() - start).coerceAtLeast(1L)
+    }
+
     fun fetchImage(url: String): ByteArray {
         val parsed = url.toHttpUrlOrNull()
             ?: throw CopyMangaApiException("图片地址无效")

@@ -47,6 +47,7 @@ import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.LibraryUiState
 import com.wristcomic.data.Comic
+import com.wristcomic.data.ComicChapter
 import com.wristcomic.data.ComicEntry
 import com.wristcomic.data.ComicKind
 import com.wristcomic.ui.components.AppIcon
@@ -76,10 +77,11 @@ fun LibraryScreen(
     onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenAbout: () -> Unit,
-    onDeleteComic: suspend (Comic) -> String?
+    onDeleteComic: suspend (Comic) -> String?,
+    onDeleteChapter: suspend (Comic, ComicChapter) -> String?
 ) {
     var managing by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<Comic?>(null) }
+    var pendingDelete by remember { mutableStateOf<ComicEntry?>(null) }
     var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
@@ -90,8 +92,13 @@ fun LibraryScreen(
         }
     }
 
-    val selected = pendingDelete
-    if (selected != null) {
+    val selectedEntry = pendingDelete
+    if (selectedEntry != null) {
+        val selected = selectedEntry.comic
+        val lastChapter = remember(selected, selectedEntry.lastChapterId) {
+            selected.chapters.firstOrNull { it.id == selectedEntry.lastChapterId }
+                ?: selected.chapters.firstOrNull()
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -115,7 +122,7 @@ fun LibraryScreen(
             )
             val detailText = when {
                 selected.kind == ComicKind.DEMO -> "从书架移除示例，刷新后也会保持移除。"
-                selected.isMultiChapter -> "将删除全部 ${selected.chapterCount} 个本地章节及阅读进度。"
+                selected.isMultiChapter -> "共 ${selected.chapterCount} 个本地章节，可仅删当前话或整本删除。"
                 else -> "将删除本地文件及阅读进度，删除后需重新导入或下载。"
             }
             AppText(
@@ -131,8 +138,27 @@ fun LibraryScreen(
             if (deleting) {
                 LoadingSpinner()
             } else {
+                if (selected.isMultiChapter && lastChapter != null) {
+                    PillButton(
+                        text = "仅删「${lastChapter.title.take(6)}」",
+                        onClick = {
+                            deleting = true
+                            deleteError = null
+                            scope.launch {
+                                try {
+                                    val error = onDeleteChapter(selected, lastChapter)
+                                    if (error == null) pendingDelete = null else deleteError = error
+                                } finally {
+                                    deleting = false
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        tinted = true
+                    )
+                }
                 PillButton(
-                    text = "确认删除",
+                    text = if (selected.isMultiChapter) "删除整本 (${selected.chapterCount} 话)" else "确认删除",
                     onClick = {
                         deleting = true
                         deleteError = null
@@ -243,7 +269,7 @@ fun LibraryScreen(
                         managing = managing,
                         onDelete = {
                             deleteError = null
-                            pendingDelete = entry.comic
+                            pendingDelete = entry
                         },
                         onClick = { onOpenComic(entry.comic) },
                         modifier = Modifier.weight(1f)

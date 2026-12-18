@@ -11,6 +11,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -40,11 +42,15 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -55,6 +61,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.input.rotary.onRotaryScrollEvent
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -73,6 +80,7 @@ import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 
@@ -140,12 +148,13 @@ private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm"
  * - Curved arc scroll indicator hugging the right circular rim
  * - ScalingLazyColumn tuned for circular bezel curvature
  */
-@OptIn(ExperimentalWearFoundationApi::class)
+@OptIn(ExperimentalWearFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
 fun WearPageScaffold(
     modifier: Modifier = Modifier,
     listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     showClock: Boolean = true,
+    requestRotaryFocus: Boolean = true,
     bottomPadding: Dp = 46.dp,
     itemSpacing: Dp = 8.dp,
     bottomOverlay: (@Composable BoxScope.() -> Unit)? = null,
@@ -154,11 +163,19 @@ fun WearPageScaffold(
     val isRound = LocalConfiguration.current.isScreenRound
     val sidePad = if (isRound) 16.dp else 10.dp
     val topPad = if (showClock) 26.dp else 18.dp
+    val scope = rememberCoroutineScope()
+    val focusRequester = remember { FocusRequester() }
     val topFade = remember {
         Brush.verticalGradient(listOf(Color.Black, Color(0xCC000000), Color.Transparent))
     }
     val bottomFade = remember {
         Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color.Black))
+    }
+
+    LaunchedEffect(requestRotaryFocus) {
+        if (requestRotaryFocus) {
+            runCatching { focusRequester.requestFocus() }
+        }
     }
 
     val scrollFraction by remember(listState) {
@@ -176,6 +193,8 @@ fun WearPageScaffold(
         }
     }
 
+    val ambientGlow = WristColors.AmbientGlow
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -185,7 +204,7 @@ fun WearPageScaffold(
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(WristColors.AmbientGlow.copy(alpha = 0.85f), Color.Transparent),
+                    colors = listOf(ambientGlow.copy(alpha = 0.85f), Color.Transparent),
                     center = Offset(size.width * 0.5f, size.height * 0.14f),
                     radius = size.minDimension * 0.62f
                 ),
@@ -196,7 +215,16 @@ fun WearPageScaffold(
 
         ScalingLazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .onRotaryScrollEvent { event ->
+                    scope.launch {
+                        listState.scrollBy(event.verticalScrollPixels)
+                    }
+                    true
+                }
+                .focusRequester(focusRequester)
+                .focusable(),
             autoCentering = null,
             scalingParams = ScalingLazyColumnDefaults.scalingParams(
                 edgeScale = 0.74f,
@@ -346,8 +374,10 @@ fun PillButton(
         label = "press"
     )
     val shape = RoundedCornerShape(50)
-    val accentGradient = remember {
-        Brush.horizontalGradient(listOf(WristColors.Accent, WristColors.AccentDeep))
+    val accent = WristColors.Accent
+    val accentDeep = WristColors.AccentDeep
+    val accentGradient = remember(accent, accentDeep) {
+        Brush.horizontalGradient(listOf(accent, accentDeep))
     }
     val contentColor = when {
         danger && selected -> WristColors.Ink

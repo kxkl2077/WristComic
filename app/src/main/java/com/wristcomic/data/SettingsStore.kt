@@ -9,13 +9,26 @@ enum class ReadingMode { CONTINUOUS, PAGED }
 
 enum class PageFitMode { FIT_SCREEN, FIT_WIDTH }
 
+enum class AccentTheme(val label: String) {
+    GLACIER("冰蓝"),
+    MINT("薄荷"),
+    WARM_WHITE("暖白")
+}
+
+enum class ReaderBackground(val label: String) {
+    OLED_BLACK("纯黑"),
+    SOFT_GRAY("护眼灰")
+}
+
 data class ReaderSettings(
     val direction: ReadingDirection = ReadingDirection.LTR,
     val readingMode: ReadingMode = ReadingMode.CONTINUOUS,
     val pageFitMode: PageFitMode = PageFitMode.FIT_WIDTH,
     val keepScreenOn: Boolean = true,
     val showHints: Boolean = true,
-    val animations: Boolean = true
+    val animations: Boolean = true,
+    val accentTheme: AccentTheme = AccentTheme.GLACIER,
+    val readerBackground: ReaderBackground = ReaderBackground.OLED_BLACK
 )
 
 class SettingsStore(context: Context) {
@@ -34,7 +47,13 @@ class SettingsStore(context: Context) {
         }.getOrDefault(PageFitMode.FIT_WIDTH),
         keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
         showHints = prefs.getBoolean(KEY_HINTS, true),
-        animations = prefs.getBoolean(KEY_ANIMATIONS, true)
+        animations = prefs.getBoolean(KEY_ANIMATIONS, true),
+        accentTheme = runCatching {
+            AccentTheme.valueOf(prefs.getString(KEY_ACCENT_THEME, null) ?: AccentTheme.GLACIER.name)
+        }.getOrDefault(AccentTheme.GLACIER),
+        readerBackground = runCatching {
+            ReaderBackground.valueOf(prefs.getString(KEY_READER_BG, null) ?: ReaderBackground.OLED_BLACK.name)
+        }.getOrDefault(ReaderBackground.OLED_BLACK)
     )
 
     var direction: ReadingDirection
@@ -60,6 +79,14 @@ class SettingsStore(context: Context) {
     var animations: Boolean
         get() = load().animations
         set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
+
+    var accentTheme: AccentTheme
+        get() = load().accentTheme
+        set(value) = prefs.edit().putString(KEY_ACCENT_THEME, value.name).apply()
+
+    var readerBackground: ReaderBackground
+        get() = load().readerBackground
+        set(value) = prefs.edit().putString(KEY_READER_BG, value.name).apply()
 
     var apiBase: String
         get() {
@@ -88,6 +115,8 @@ class SettingsStore(context: Context) {
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_HINTS = "show_hints"
         const val KEY_ANIMATIONS = "animations"
+        const val KEY_ACCENT_THEME = "accent_theme"
+        const val KEY_READER_BG = "reader_background"
         const val KEY_API_BASE = "copymanga_api_base"
         const val KEY_API_MIGRATED_COPY4000 = "copymanga_api_migrated_copy4000"
     }
