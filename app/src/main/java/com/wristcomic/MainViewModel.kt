@@ -6,6 +6,7 @@ import android.util.LruCache
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.wristcomic.data.Comic
+import com.wristcomic.data.ComicChapter
 import com.wristcomic.data.ComicEntry
 import com.wristcomic.data.ComicKind
 import com.wristcomic.data.ComicRepository
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
 
@@ -97,6 +100,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     @Volatile
     private var cachedApiKey: String? = null
 
+    private val downloadGate = Semaphore(2)
+
     private var refreshJob: Job? = null
     private var discoverJob: Job? = null
     private var albumJob: Job? = null
@@ -148,17 +153,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             val entries = scanned.getOrNull().orEmpty().map { item ->
-                val pageCount = item.comic.pageCount
-                val lastPage = progress
-                    .lastPage(item.comic.id)
-                    .coerceIn(0, (pageCount - 1).coerceAtLeast(0))
-
-                ComicEntry(
-                    comic = item.comic,
-                    cover = item.cover,
-                    lastPage = lastPage,
-                    lastOpenedAt = progress.lastOpenedAt(item.comic.id)
-                )
+                buildEntry(item.comic, item.cover)
             }.sortedWith(LIBRARY_ORDER)
 
             _library.value = LibraryUiState(
@@ -170,22 +165,51 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun buildEntry(comic: Comic, cover: Bitmap?): ComicEntry {
+        val openedAt = progress.lastOpenedAt(comic.id)
+        if (comic.chapters.isNotEmpty()) {
+            val savedChapterId = progress.lastChapterId(comic.id)
+            val activeChapter = comic.chapters.firstOrNull { it.id == savedChapterId }
+                ?: comic.chapters.first()
+            val chapterPages = activeChapter.pageCount
+            val lastPage = progress.lastPage(activeChapter.id)
+                .coerceIn(0, (chapterPages - 1).coerceAtLeast(0))
+            return ComicEntry(
+                comic = comic,
+                cover = cover,
+                lastPage = lastPage,
+                lastOpenedAt = openedAt,
+                lastChapterId = activeChapter.id,
+                lastChapterTitle = activeChapter.title,
+                lastChapterPageCount = chapterPages
+            )
+        }
+        val pageCount = comic.pageCount
+        val lastPage = progress
+            .lastPage(comic.id)
+            .coerceIn(0, (pageCount - 1).coerceAtLeast(0))
+        return ComicEntry(
+            comic = comic,
+            cover = cover,
+            lastPage = lastPage,
+            lastOpenedAt = openedAt,
+            lastChapterId = null,
+            lastChapterTitle = null,
+            lastChapterPageCount = pageCount
+        )
+    }
+
     /**
      * Reader progress changed: patch that one row instead of rescanning the
      * directory, so leaving a comic never re-decodes every cover.
      */
     fun refreshProgress(comicId: String) {
-        val lastPage = progress.lastPage(comicId)
-        val openedAt = progress.lastOpenedAt(comicId)
         _library.update { state ->
             if (state.items.none { it.comic.id == comicId }) return@update state
             state.copy(
                 items = state.items.map { entry ->
                     if (entry.comic.id != comicId) entry
-                    else entry.copy(
-                        lastPage = lastPage.coerceIn(0, (entry.comic.pageCount - 1).coerceAtLeast(0)),
-                        lastOpenedAt = openedAt
-                    )
+                    else buildEntry(entry.comic, entry.cover)
                 }.sortedWith(LIBRARY_ORDER)
             )
         }
@@ -196,6 +220,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun openSource(comic: Comic): ComicSource = repository.open(comic)
 
+    fun openChapterSource(chapter: ComicChapter): ComicSource = repository.openChapter(chapter)
+
+    fun lastChapterIndex(comic: Comic): Int {
+        if (comic.chapters.isEmpty()) return 0
+        val savedId = progress.lastChapterId(comic.id) ?: return 0
+        return comic.chapters.indexOfFirst { it.id == savedId }.coerceAtLeast(0)
+    }
+
+    fun saveCurrentChapter(comicId: String, chapterId: String) {
+        progress.setLastChapterId(comicId, chapterId)
+        progress.markOpened(comicId)
+    }
+
     fun lastPage(comicId: String): Int = progress.lastPage(comicId)
 
     fun markOpened(comicId: String) = progress.markOpened(comicId)
@@ -205,15 +242,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun clearAllProgress() {
         progress.clearAll()
         PageCache.clear()
-        _library.update { state -> state.copy(items = state.items.map { it.copy(lastPage = 0, lastOpenedAt = 0L) }) }
+        _library.update { state ->
+            state.copy(items = state.items.map { entry ->
+                val firstChapter = entry.comic.chapters.firstOrNull()
+                entry.copy(
+                    lastPage = 0,
+                    lastOpenedAt = 0L,
+                    lastChapterId = firstChapter?.id,
+                    lastChapterTitle = firstChapter?.title,
+                    lastChapterPageCount = firstChapter?.pageCount ?: entry.comic.pageCount
+                )
+            })
+        }
     }
 
     suspend fun deleteComic(comic: Comic): String? {
         return try {
             repository.delete(comic)
-            progress.clear(comic.id)
+            val chapterIds = comic.chapters.map { it.id }
+            progress.clear(comic.id, chapterIds)
             PageCache.evictComic(comic.id)
-            _downloads.update { tasks -> tasks.filterNot { it.folderPath == comic.location } }
+            chapterIds.forEach { PageCache.evictComic(it) }
+            val deletedPaths = buildSet {
+                add(comic.location)
+                comic.chapters.forEach { add(it.location) }
+            }
+            _downloads.update { tasks -> tasks.filterNot { it.folderPath in deletedPaths } }
             _library.update { state -> state.copy(items = state.items.filterNot { it.comic.id == comic.id }) }
             null
         } catch (cancelled: CancellationException) {
@@ -446,17 +500,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val detail = api().chapter(albumId, chapter.chapterId)
                 // 边看边下：如果这章正在缓存（或已缓存），阅读器直接复用下载目录
                 val folder = downloader.chapterFolder(albumName, chapter)
-                DownloadAwareComicSource(api(), albumId, detail, folder.takeIf { it.isDirectory })
+                DownloadAwareComicSource(
+                    api = api(),
+                    albumId = albumId,
+                    albumName = albumName,
+                    chapterSort = chapter.sort,
+                    detail = detail,
+                    downloadFolder = folder.takeIf { it.isDirectory }
+                )
             }
         }.getOrNull()
     }
 
     // ---------------- 下载 ----------------
 
-    fun enqueueDownload(albumId: String, albumName: String, chapter: OnlineChapter) {
+    fun downloadedChapterIds(albumId: String): Set<String> {
+        val result = HashSet<String>()
+        val prefix = "chapter:$albumId:"
+        for (entry in _library.value.items) {
+            if (entry.comic.albumId == albumId) {
+                for (ch in entry.comic.chapters) {
+                    if (ch.id.startsWith(prefix)) {
+                        result += ch.id.removePrefix(prefix)
+                    }
+                }
+            }
+        }
+        for (task in _downloads.value) {
+            if (task.albumId == albumId && task.state == DownloadState.DONE) {
+                result += task.chapterId
+            }
+        }
+        return result
+    }
+
+    fun enqueueDownloads(albumId: String, albumName: String, chapters: List<OnlineChapter>): Int {
+        var added = 0
+        for (chapter in chapters) {
+            if (enqueueDownload(albumId, albumName, chapter)) {
+                added++
+            }
+        }
+        return added
+    }
+
+    fun enqueueDownload(albumId: String, albumName: String, chapter: OnlineChapter): Boolean {
         val key = "copy:$albumId:${chapter.chapterId}"
         if (_downloads.value.any { it.key == key && it.state != DownloadState.FAILED }) {
-            return
+            return false
         }
 
         val task = DownloadTask(
@@ -466,38 +557,41 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             chapterId = chapter.chapterId,
             chapterName = chapter.name
         )
-        _downloads.update { it + task }
+        _downloads.update { list -> list.filterNot { it.key == key } + task }
         runCatching { downloader.chapterFolder(albumName, chapter).mkdirs() }
 
         viewModelScope.launch {
-            updateTask(key) { it.copy(state = DownloadState.RUNNING) }
-            runCatching {
-                downloader.download(albumId, albumName, chapter, api()) { done, total ->
-                    updateTask(key) {
-                        it.copy(donePages = done, totalPages = total, state = DownloadState.RUNNING)
+            downloadGate.withPermit {
+                updateTask(key) { it.copy(state = DownloadState.RUNNING) }
+                runCatching {
+                    downloader.download(albumId, albumName, chapter, api()) { done, total ->
+                        updateTask(key) {
+                            it.copy(donePages = done, totalPages = total, state = DownloadState.RUNNING)
+                        }
                     }
-                }
-            }.fold(
-                onSuccess = { folder ->
-                    updateTask(key) {
-                        it.copy(
-                            state = DownloadState.DONE,
-                            folderPath = folder.absolutePath,
-                            message = null
-                        )
+                }.fold(
+                    onSuccess = { folder ->
+                        updateTask(key) {
+                            it.copy(
+                                state = DownloadState.DONE,
+                                folderPath = folder.absolutePath,
+                                message = null
+                            )
+                        }
+                        refresh(showLoading = false)
+                    },
+                    onFailure = { error ->
+                        updateTask(key) {
+                            it.copy(
+                                state = DownloadState.FAILED,
+                                message = error.message ?: "下载失败"
+                            )
+                        }
                     }
-                    refresh(showLoading = false)
-                },
-                onFailure = { error ->
-                    updateTask(key) {
-                        it.copy(
-                            state = DownloadState.FAILED,
-                            message = error.message ?: "下载失败"
-                        )
-                    }
-                }
-            )
+                )
+            }
         }
+        return true
     }
 
     fun retryDownload(task: DownloadTask) {

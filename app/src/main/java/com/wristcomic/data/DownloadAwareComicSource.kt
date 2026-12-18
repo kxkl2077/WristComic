@@ -24,6 +24,8 @@ import java.util.concurrent.ConcurrentHashMap
 class DownloadAwareComicSource(
     private val api: CopyMangaApi,
     private val albumId: String,
+    private val albumName: String,
+    private val chapterSort: Int,
     private val detail: OnlineChapterDetail,
     private val downloadFolder: File?
 ) : ComicSource {
@@ -97,9 +99,10 @@ class DownloadAwareComicSource(
                 if (!metaFile.exists()) {
                     val meta = JSONObject()
                         .put("albumId", albumId)
-                        .put("albumName", "")
+                        .put("albumName", albumName)
                         .put("chapterId", detail.chapterId)
                         .put("chapterName", detail.name)
+                        .put("sort", chapterSort)
                         .put("pages", detail.images.size)
                         .put("completed", false)
                     metaFile.writeText(meta.toString())

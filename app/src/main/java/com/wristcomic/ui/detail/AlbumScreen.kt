@@ -1,8 +1,11 @@
 package com.wristcomic.ui.detail
 
 import android.graphics.Bitmap
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +15,15 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -25,25 +32,28 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.OnlineUiState
 import com.wristcomic.data.remote.DownloadState
 import com.wristcomic.data.remote.DownloadTask
 import com.wristcomic.data.remote.OnlineChapter
+import com.wristcomic.ui.components.AppIcon
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.LoadingSpinner
 import com.wristcomic.ui.components.PillButton
-import com.wristcomic.ui.components.ProgressTrack
 import com.wristcomic.ui.components.ScreenHeader
 import com.wristcomic.ui.components.SectionHeading
+import com.wristcomic.ui.components.StatusBadge
+import com.wristcomic.ui.components.WearPageScaffold
+import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 
@@ -52,105 +62,264 @@ import com.wristcomic.ui.theme.WristType
 fun AlbumScreen(
     state: OnlineUiState,
     downloads: List<DownloadTask>,
+    downloadedIds: Set<String>,
     onBack: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onReadChapter: (OnlineChapter) -> Unit,
-    onDownloadChapter: (OnlineChapter) -> Unit,
+    onDownloadChapters: (List<OnlineChapter>) -> Int,
     onOpenDownloads: () -> Unit,
     loadCover: suspend (String, Int) -> Bitmap?
 ) {
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val album = state.album
     var reverseOrder by remember(album?.id, album?.activeGroup) { mutableStateOf(false) }
+    var briefExpanded by remember(album?.id) { mutableStateOf(false) }
+    var batchMode by remember(album?.id, album?.activeGroup) { mutableStateOf(false) }
+    var selectedIds by remember(album?.id, album?.activeGroup) { mutableStateOf<Set<String>>(emptySet()) }
+    var queuedNotice by remember(album?.id) { mutableStateOf<String?>(null) }
+
     val downloadMap = remember(downloads) { downloads.associateBy { it.key } }
     val visibleChapters = remember(album?.chapters, reverseOrder) {
         val chapters = album?.chapters.orEmpty()
         if (reverseOrder) chapters.asReversed() else chapters
     }
 
-    ScalingLazyColumn(
-        state = listState,
-        autoCentering = null,
-        modifier = Modifier.fillMaxSize().background(WristColors.Background),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 46.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    BackHandler(enabled = batchMode) {
+        batchMode = false
+    }
+
+    // ---------------- Batch Chapter Selection View ----------------
+    if (batchMode && album != null) {
+        val batchListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+        val selectableIds = remember(album.chapters, downloadedIds, downloadMap) {
+            album.chapters
+                .filter { ch ->
+                    val task = downloadMap["copy:${album.id}:${ch.chapterId}"]
+                    val alreadyCached = ch.chapterId in downloadedIds || task?.state == DownloadState.DONE
+                    val busy = task?.state == DownloadState.QUEUED || task?.state == DownloadState.RUNNING
+                    !alreadyCached && !busy
+                }
+                .map { it.chapterId }
+                .toSet()
+        }
+        val allSelected = selectableIds.isNotEmpty() && selectedIds.containsAll(selectableIds)
+
+        WearPageScaffold(
+            listState = batchListState,
+            bottomPadding = 68.dp,
+            itemSpacing = 6.dp,
+            bottomOverlay = {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 32.dp, vertical = 12.dp)
+                ) {
+                    PillButton(
+                        text = if (selectedIds.isEmpty()) "请点选章节" else "下载已选 (${selectedIds.size} 话)",
+                        onClick = {
+                            val chosen = album.chapters.filter { it.chapterId in selectedIds }
+                            if (chosen.isNotEmpty()) {
+                                val count = onDownloadChapters(chosen)
+                                queuedNotice = if (count > 0) "已加入 $count 话到离线队列" else "所选章节已在队列中"
+                                selectedIds = emptySet()
+                                batchMode = false
+                            }
+                        },
+                        selected = true,
+                        enabled = selectedIds.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        ) {
+            item {
+                ScreenHeader(
+                    title = "选择缓存章节",
+                    subtitle = "已选 ${selectedIds.size} / ${selectableIds.size} 可缓存",
+                    onBack = { batchMode = false }
+                )
+            }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillButton(
+                        text = if (allSelected) "取消全选" else "全选未缓",
+                        onClick = {
+                            selectedIds = if (allSelected) emptySet() else selectableIds
+                        },
+                        tinted = !allSelected,
+                        enabled = selectableIds.isNotEmpty(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    PillButton(
+                        text = if (reverseOrder) "倒序" else "正序",
+                        onClick = { reverseOrder = !reverseOrder },
+                        modifier = Modifier.weight(0.65f)
+                    )
+                }
+            }
+
+            items(items = visibleChapters, key = { "pick:${it.chapterId}" }) { chapter ->
+                val task = downloadMap["copy:${album.id}:${chapter.chapterId}"]
+                val alreadyCached = chapter.chapterId in downloadedIds || task?.state == DownloadState.DONE
+                val busy = task?.state == DownloadState.QUEUED || task?.state == DownloadState.RUNNING
+                val isChecked = chapter.chapterId in selectedIds
+                BatchChapterChip(
+                    chapter = chapter,
+                    checked = isChecked,
+                    alreadyCached = alreadyCached,
+                    busy = busy,
+                    onToggle = {
+                        if (!alreadyCached && !busy) {
+                            selectedIds = if (isChecked) {
+                                selectedIds - chapter.chapterId
+                            } else {
+                                selectedIds + chapter.chapterId
+                            }
+                        }
+                    }
+                )
+            }
+        }
+        return
+    }
+
+    // ---------------- Main Album Detail View ----------------
+    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val albumActiveDownloads = remember(downloads, album?.id) {
+        if (album == null) 0
+        else downloads.count {
+            it.albumId == album.id && (it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING)
+        }
+    }
+
+    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
         item { ScreenHeader(title = "作品详情", onBack = onBack) }
+
         if (state.albumLoading) {
             item {
                 Column(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    LoadingSpinner(size = 26.dp)
-                    AppText("正在加载作品", style = WristType.Caption, color = WristColors.TextMuted)
+                    LoadingSpinner(size = 24.dp)
+                    AppText("正在加载作品…", style = WristType.Caption, color = WristColors.TextMuted)
                 }
             }
         }
+
         state.albumError?.let { message ->
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = WristColors.Surface)
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        AppText("加载失败", style = WristType.Label, color = WristColors.Amber)
-                        AppText(message, style = WristType.Body, color = WristColors.TextMuted, maxLines = 4)
+                WristCard {
+                    AppText("加载失败", style = WristType.Label, color = WristColors.Coral)
+                    Spacer(Modifier.height(4.dp))
+                    AppText(message, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 4)
+                }
+            }
+        }
+
+        if (album != null) {
+            item(key = "hero:${album.id}") {
+                WristCard(radius = 22.dp, contentPadding = PaddingValues(10.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CoverThumb(album.coverUrl, loadCover)
+                        Spacer(Modifier.width(10.dp))
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            AppText(album.name, style = WristType.Title, maxLines = 2)
+                            if (album.author.isNotBlank()) {
+                                AppText(
+                                    album.author,
+                                    style = WristType.Overline,
+                                    color = WristColors.TextSecondary,
+                                    maxLines = 1
+                                )
+                            }
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StatusBadge("${album.chapters.size} 话")
+                                if (album.status.isNotBlank()) {
+                                    StatusBadge(
+                                        text = album.status,
+                                        containerColor = WristColors.SurfaceHigh,
+                                        contentColor = WristColors.TextSecondary
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
-        }
-        if (album != null) {
-            item { CoverBox(album.coverUrl, loadCover) }
+
             item {
-                Column(
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    AppText(album.name, style = WristType.Title, maxLines = 3, textAlign = TextAlign.Center)
-                    val metaLine = listOfNotNull(
-                        album.author.takeIf { it.isNotBlank() },
-                        album.status.takeIf { it.isNotBlank() },
-                        "${album.chapters.size} 话"
-                    ).joinToString(" · ")
-                    AppText(
-                        metaLine,
-                        style = WristType.Caption,
-                        color = WristColors.TextMuted,
-                        textAlign = TextAlign.Center
+                    album.chapters.firstOrNull()?.let { first ->
+                        PillButton(
+                            text = "开始阅读",
+                            onClick = { onReadChapter(first) },
+                            selected = true,
+                            modifier = Modifier.weight(1.15f)
+                        )
+                    }
+                    PillButton(
+                        text = "缓存",
+                        onClick = {
+                            selectedIds = emptySet()
+                            batchMode = true
+                        },
+                        tinted = true,
+                        enabled = album.chapters.isNotEmpty(),
+                        modifier = Modifier.weight(0.85f)
                     )
                 }
             }
-            if (album.tags.isNotEmpty()) {
+
+            if (albumActiveDownloads > 0 || queuedNotice != null) {
                 item {
-                    AppText(
-                        album.tags.take(4).joinToString(" · "),
-                        style = WristType.Caption,
-                        color = WristColors.TextMuted,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center
+                    val notice = if (albumActiveDownloads > 0) {
+                        "正在后台缓存 $albumActiveDownloads 话 · 查看进度"
+                    } else {
+                        "${queuedNotice.orEmpty()} · 查看"
+                    }
+                    PillButton(
+                        text = notice,
+                        onClick = {
+                            queuedNotice = null
+                            onOpenDownloads()
+                        },
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
+
             if (album.brief.isNotBlank()) {
                 item {
-                    AppText(
-                        album.brief,
-                        style = WristType.Caption,
-                        color = WristColors.TextMuted,
-                        maxLines = 4
-                    )
+                    WristCard(
+                        radius = 18.dp,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        onClick = { briefExpanded = !briefExpanded }
+                    ) {
+                        AppText(
+                            text = album.brief,
+                            style = WristType.Caption,
+                            color = WristColors.TextSecondary,
+                            maxLines = if (briefExpanded) 12 else 2
+                        )
+                    }
                 }
             }
-            album.chapters.firstOrNull()?.let { first ->
-                item {
-                    PillButton("开始阅读", { onReadChapter(first) }, selected = true, modifier = Modifier.fillMaxWidth())
-                }
-            }
-            item { PillButton("查看下载任务", onOpenDownloads, modifier = Modifier.fillMaxWidth()) }
 
             if (album.groups.size > 1) {
                 item { SectionHeading(title = "分卷 / 分组", trailing = "${album.groups.size} 组") }
@@ -169,17 +338,13 @@ fun AlbumScreen(
             }
 
             item {
-                SectionHeading(title = "章节", trailing = "${album.chapters.size} 话")
+                SectionHeading(
+                    title = "章节 · 共 ${album.chapters.size} 话",
+                    trailing = if (album.chapters.size > 1) (if (reverseOrder) "倒序" else "正序") else "",
+                    onTrailingClick = if (album.chapters.size > 1) ({ reverseOrder = !reverseOrder }) else null
+                )
             }
-            if (album.chapters.size > 1) {
-                item {
-                    PillButton(
-                        text = if (reverseOrder) "当前：倒序（最新在前）" else "当前：正序（从头开始）",
-                        onClick = { reverseOrder = !reverseOrder },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
+
             if (state.chaptersLoading) {
                 item {
                     Row(
@@ -191,26 +356,31 @@ fun AlbumScreen(
                 }
             } else {
                 items(items = visibleChapters, key = { it.chapterId }) { chapter ->
-                    ChapterRow(
+                    val task = downloadMap["copy:${album.id}:${chapter.chapterId}"]
+                    val cached = chapter.chapterId in downloadedIds || task?.state == DownloadState.DONE
+                    ChapterChipRow(
                         chapter = chapter,
-                        task = downloadMap["copy:${album.id}:${chapter.chapterId}"],
-                        onRead = { onReadChapter(chapter) },
-                        onDownload = { onDownloadChapter(chapter) }
+                        cached = cached,
+                        task = task,
+                        onClick = { onReadChapter(chapter) }
                     )
                 }
             }
         }
-        item { Spacer(Modifier.height(4.dp)) }
     }
 }
 
 @Composable
-private fun CoverBox(url: String, loadCover: suspend (String, Int) -> Bitmap?) {
+private fun CoverThumb(url: String, loadCover: suspend (String, Int) -> Bitmap?) {
     var bitmap by remember(url) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(url) { bitmap = loadCover(url, 260) }
+    LaunchedEffect(url) { bitmap = loadCover(url, 200) }
+    val shape = RoundedCornerShape(12.dp)
     Box(
-        modifier = Modifier.size(width = 92.dp, height = 122.dp)
-            .clip(RoundedCornerShape(16.dp)).background(WristColors.Surface),
+        modifier = Modifier
+            .size(width = 52.dp, height = 70.dp)
+            .clip(shape)
+            .background(WristColors.SurfaceHigh)
+            .border(0.75.dp, WristColors.CardBorder, shape),
         contentAlignment = Alignment.Center
     ) {
         val current = remember(bitmap) { bitmap?.asImageBitmap() }
@@ -221,46 +391,132 @@ private fun CoverBox(url: String, loadCover: suspend (String, Int) -> Bitmap?) {
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )
-        } else AppText("封面", style = WristType.Caption, color = WristColors.TextMuted)
+        } else {
+            AppText("漫", style = WristType.Title, color = WristColors.TextMuted)
+        }
     }
 }
 
 @Composable
-private fun ChapterRow(
+private fun ChapterChipRow(
     chapter: OnlineChapter,
+    cached: Boolean,
     task: DownloadTask?,
-    onRead: () -> Unit,
-    onDownload: () -> Unit
+    onClick: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = WristColors.Surface)
+    val shape = RoundedCornerShape(50)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 42.dp)
+            .clip(shape)
+            .background(WristColors.Surface)
+            .border(0.75.dp, WristColors.CardBorder, shape)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 13.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            val title = if (chapter.pageCount > 0) "${chapter.name} · ${chapter.pageCount}P" else chapter.name
-            AppText(title, style = WristType.Label, maxLines = 2)
-            when (task?.state) {
-                DownloadState.DONE -> AppText("已离线保存", style = WristType.Caption, color = WristColors.TextMuted)
-                DownloadState.QUEUED -> AppText("等待下载", style = WristType.Caption, color = WristColors.TextMuted)
-                DownloadState.RUNNING -> {
-                    AppText("下载中 · ${task.donePages}/${task.totalPages} 页", style = WristType.Caption, color = WristColors.Amber)
-                    if (task.totalPages > 0) ProgressTrack(task.progress, Modifier.fillMaxWidth(), height = 4.dp)
-                }
-                DownloadState.FAILED -> AppText("下载失败，可重试", style = WristType.Caption, color = WristColors.Amber)
-                null -> Unit
+        AppText(
+            text = chapter.name,
+            style = WristType.Label,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(8.dp))
+        when {
+            task?.state == DownloadState.RUNNING -> {
+                val pct = if (task.totalPages > 0) "${task.donePages}/${task.totalPages}" else "下载中"
+                StatusBadge(pct)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PillButton("阅读", onRead, selected = true, animate = false, modifier = Modifier.weight(1f))
-                if (task?.state != DownloadState.DONE && task?.state != DownloadState.RUNNING) {
-                    PillButton(
-                        text = if (task?.state == DownloadState.FAILED) "重试" else "缓存",
-                        onClick = onDownload,
-                        animate = false,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            task?.state == DownloadState.QUEUED -> {
+                StatusBadge("排队")
             }
+            cached -> {
+                StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+            }
+            task?.state == DownloadState.FAILED -> {
+                StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)
+            }
+            chapter.pageCount > 0 -> {
+                AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
+            }
+            else -> {
+                AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(15.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun BatchChapterChip(
+    chapter: OnlineChapter,
+    checked: Boolean,
+    alreadyCached: Boolean,
+    busy: Boolean,
+    onToggle: () -> Unit
+) {
+    val shape = RoundedCornerShape(50)
+    val enabled = !alreadyCached && !busy
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 42.dp)
+            .alpha(if (enabled) 1f else 0.58f)
+            .clip(shape)
+            .background(if (checked) WristColors.AccentTint else WristColors.Surface)
+            .border(
+                width = if (checked) 1.dp else 0.75.dp,
+                color = if (checked) WristColors.Accent.copy(alpha = 0.7f) else WristColors.CardBorder,
+                shape = shape
+            )
+            .let { if (enabled) it.clickable(onClick = onToggle) else it }
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(
+                    when {
+                        alreadyCached -> WristColors.MintTint
+                        checked -> WristColors.Accent
+                        else -> WristColors.SurfaceHigh
+                    }
+                )
+                .border(
+                    width = 1.dp,
+                    color = when {
+                        alreadyCached -> WristColors.Mint.copy(alpha = 0.6f)
+                        checked -> WristColors.Accent
+                        else -> WristColors.Outline
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (checked || alreadyCached) {
+                AppIcon(
+                    image = Icons.Default.Check,
+                    tint = if (alreadyCached) WristColors.Mint else WristColors.Ink,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+        Spacer(Modifier.width(9.dp))
+        AppText(
+            text = chapter.name,
+            style = WristType.Label,
+            color = if (checked) WristColors.AccentSoft else WristColors.Text,
+            maxLines = 1,
+            modifier = Modifier.weight(1f)
+        )
+        Spacer(Modifier.width(6.dp))
+        when {
+            alreadyCached -> StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+            busy -> StatusBadge("下载中")
+            chapter.pageCount > 0 -> AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
         }
     }
 }

@@ -19,7 +19,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 把在线章节并发下载到本地漫画目录。
- * 下载后的目录会被 ComicRepository 当成普通图片文件夹扫描到书架。
+ * 按「作品目录 / 章节目录」分层存放，避免书架出现一章一本的碎片。
  */
 class ChapterDownloader(private val comicsDir: File) {
     companion object {
@@ -59,9 +59,19 @@ class ChapterDownloader(private val comicsDir: File) {
         }
     }
 
-    /** The folder a chapter will be written to, created up front so reading can start immediately. */
-    fun chapterFolder(albumName: String, chapter: OnlineChapter): File =
-        File(comicsDir, safeName("$albumName - ${chapter.name}"))
+    fun albumFolder(albumName: String): File =
+        File(comicsDir, safeName(albumName))
+
+    /**
+     * The folder a chapter will be written to.
+     * Reuses a legacy flat folder (`album - chapter`) if it already exists on disk;
+     * otherwise stores chapters cleanly under `Comics/<album>/<chapter>`.
+     */
+    fun chapterFolder(albumName: String, chapter: OnlineChapter): File {
+        val legacy = File(comicsDir, safeName("$albumName - ${chapter.name}"))
+        if (legacy.isDirectory) return legacy
+        return File(albumFolder(albumName), safeName(chapter.name))
+    }
 
     suspend fun download(
         albumId: String,
@@ -78,6 +88,12 @@ class ChapterDownloader(private val comicsDir: File) {
         val folder = chapterFolder(albumName, chapter)
         if (!folder.exists() && !folder.mkdirs()) {
             throw CopyMangaApiException("无法创建下载目录")
+        }
+
+        // Write album metadata into the series root when using nested layout
+        val parentDir = folder.parentFile
+        if (parentDir != null && parentDir != comicsDir) {
+            writeAlbumMeta(File(parentDir, "album.json"), albumId, albumName)
         }
 
         val total = detail.images.size
@@ -128,6 +144,15 @@ class ChapterDownloader(private val comicsDir: File) {
         folder
     }
 
+    private fun writeAlbumMeta(metaFile: File, albumId: String, albumName: String) {
+        runCatching {
+            val meta = JSONObject()
+                .put("albumId", albumId)
+                .put("albumName", albumName)
+            metaFile.writeText(meta.toString())
+        }
+    }
+
     private fun writeMeta(
         metaFile: File,
         albumId: String,
@@ -142,6 +167,7 @@ class ChapterDownloader(private val comicsDir: File) {
                 .put("albumName", albumName)
                 .put("chapterId", chapter.chapterId)
                 .put("chapterName", chapter.name)
+                .put("sort", chapter.sort)
                 .put("pages", pages)
                 .put("completed", completed)
             metaFile.writeText(meta.toString())

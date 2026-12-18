@@ -37,6 +37,7 @@ import com.wristcomic.MainViewModel
 import com.wristcomic.data.Comic
 import com.wristcomic.data.ComicKind
 import com.wristcomic.data.ComicSource
+import com.wristcomic.data.remote.DownloadState
 import com.wristcomic.data.remote.OnlineChapter
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.LoadingSpinner
@@ -47,6 +48,7 @@ import com.wristcomic.ui.discover.DiscoverScreen
 import com.wristcomic.ui.download.DownloadsScreen
 import com.wristcomic.ui.help.HelpScreen
 import com.wristcomic.ui.library.LibraryScreen
+import com.wristcomic.ui.reader.ChapterItem
 import com.wristcomic.ui.reader.ChapterNavigation
 import com.wristcomic.ui.reader.ReaderScreen
 import com.wristcomic.ui.settings.SettingsScreen
@@ -197,9 +199,14 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 }
 
                 ROUTE_ALBUM -> {
+                    val albumId = online.album?.id
+                    val downloadedIds = remember(albumId, library.items, downloads) {
+                        if (albumId != null) mainViewModel.downloadedChapterIds(albumId) else emptySet()
+                    }
                     AlbumScreen(
                         state = online,
                         downloads = downloads,
+                        downloadedIds = downloadedIds,
                         onBack = { navigateBack() },
                         onSelectGroup = mainViewModel::switchGroup,
                         onReadChapter = { chapter ->
@@ -218,10 +225,12 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 )
                             }
                         },
-                        onDownloadChapter = { chapter ->
+                        onDownloadChapters = { chapters ->
                             val album = online.album
                             if (album != null) {
-                                mainViewModel.enqueueDownload(album.id, album.name, chapter)
+                                mainViewModel.enqueueDownloads(album.id, album.name, chapters)
+                            } else {
+                                0
                             }
                         },
                         onOpenDownloads = { open(ROUTE_DOWNLOADS) },
@@ -263,8 +272,16 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     } else {
                         val prevChapter = onlineChapters.getOrNull(onlineChapterIndex - 1)
                         val nextChapter = onlineChapters.getOrNull(onlineChapterIndex + 1)
+                        val chapterItems = remember(onlineChapters) {
+                            onlineChapters.map { ch ->
+                                ChapterItem(id = ch.chapterId, title = ch.name, pageCount = ch.pageCount)
+                            }
+                        }
                         val nav = ChapterNavigation(
+                            comicTitle = onlineAlbumName,
                             chapterTitle = onlineChapterName.ifBlank { onlineTitle },
+                            chapters = chapterItems,
+                            currentIndex = onlineChapterIndex,
                             hasPrev = prevChapter != null,
                             hasNext = nextChapter != null,
                             prevTitle = prevChapter?.name,
@@ -291,6 +308,21 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                         index = onlineChapterIndex + 1,
                                         pushRoute = false
                                     )
+                                }
+                            } else {
+                                null
+                            },
+                            onSelectChapter = if (onlineChapters.size > 1) {
+                                { targetIdx ->
+                                    if (targetIdx in onlineChapters.indices && targetIdx != onlineChapterIndex) {
+                                        openOnlineChapter(
+                                            albumId = onlineAlbumId,
+                                            albumName = onlineAlbumName,
+                                            chapters = onlineChapters,
+                                            index = targetIdx,
+                                            pushRoute = false
+                                        )
+                                    }
                                 }
                             } else {
                                 null
@@ -329,38 +361,112 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             ReaderUnavailable(message = "漫画打不开", onBack = { navigateBack() })
                         }
                     } else {
-                        var localLoading by remember(comic.id) { mutableStateOf(true) }
-                        var localSource by remember(comic.id) { mutableStateOf<ComicSource?>(null) }
+                        val hasChapters = comic.chapters.isNotEmpty()
+                        var activeChapterIndex by rememberSaveable(comic.id) {
+                            mutableIntStateOf(mainViewModel.lastChapterIndex(comic))
+                        }
+                        val safeIndex = if (hasChapters) {
+                            activeChapterIndex.coerceIn(0, comic.chapters.lastIndex)
+                        } else {
+                            -1
+                        }
+                        val activeChapter = if (hasChapters) comic.chapters[safeIndex] else null
+                        val activeSourceKey = activeChapter?.id ?: comic.id
 
-                        LaunchedEffect(comic.id) {
+                        var localLoading by remember(activeSourceKey) { mutableStateOf(true) }
+                        var localSource by remember(activeSourceKey) { mutableStateOf<ComicSource?>(null) }
+
+                        LaunchedEffect(activeSourceKey) {
                             localLoading = true
+                            if (activeChapter != null) {
+                                mainViewModel.saveCurrentChapter(comic.id, activeChapter.id)
+                            }
                             val opened = withContext(Dispatchers.IO) {
-                                runCatching { mainViewModel.openSource(comic) }.getOrNull()
+                                runCatching {
+                                    if (activeChapter != null) {
+                                        mainViewModel.openChapterSource(activeChapter)
+                                    } else {
+                                        mainViewModel.openSource(comic)
+                                    }
+                                }.getOrNull()
                             }
                             localSource = opened
                             localLoading = false
                         }
 
-                        DisposableEffect(comic.id) {
+                        DisposableEffect(activeSourceKey) {
                             onDispose { localSource?.close() }
                         }
 
                         val source = localSource
                         if (localLoading) {
-                            LoadingScreen(message = "正在打开漫画…")
+                            val label = activeChapter?.title?.let { "正在打开 $it…" } ?: "正在打开漫画…"
+                            LoadingScreen(message = label)
                         } else if (source == null || source.pageCount == 0) {
                             ReaderUnavailable(message = "漫画打不开", onBack = { navigateBack() })
                         } else {
-                            key(comic.id) {
+                            val localChapterNav = if (activeChapter != null) {
+                                val prevCh = comic.chapters.getOrNull(safeIndex - 1)
+                                val nextCh = comic.chapters.getOrNull(safeIndex + 1)
+                                val chapterItems = remember(comic.chapters) {
+                                    comic.chapters.map { ch ->
+                                        ChapterItem(id = ch.id, title = ch.title, pageCount = ch.pageCount)
+                                    }
+                                }
+                                ChapterNavigation(
+                                    comicTitle = comic.title,
+                                    chapterTitle = activeChapter.title,
+                                    chapters = chapterItems,
+                                    currentIndex = safeIndex,
+                                    hasPrev = prevCh != null,
+                                    hasNext = nextCh != null,
+                                    prevTitle = prevCh?.title,
+                                    nextTitle = nextCh?.title,
+                                    onPrev = if (prevCh != null) {
+                                        { activeChapterIndex = safeIndex - 1 }
+                                    } else {
+                                        null
+                                    },
+                                    onNext = if (nextCh != null) {
+                                        { activeChapterIndex = safeIndex + 1 }
+                                    } else {
+                                        null
+                                    },
+                                    onSelectChapter = if (comic.chapters.size > 1) {
+                                        { targetIdx ->
+                                            if (targetIdx in comic.chapters.indices && targetIdx != safeIndex) {
+                                                activeChapterIndex = targetIdx
+                                            }
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                )
+                            } else {
+                                null
+                            }
+                            val displayComic = if (activeChapter != null) {
+                                Comic(
+                                    id = activeChapter.id,
+                                    title = "${comic.title} · ${activeChapter.title}",
+                                    kind = activeChapter.kind,
+                                    location = activeChapter.location,
+                                    pageCount = source.pageCount
+                                )
+                            } else {
+                                comic
+                            }
+                            key(activeSourceKey) {
                                 ReaderScreen(
-                                    comic = comic,
+                                    comic = displayComic,
                                     source = source,
-                                    initialPage = mainViewModel.lastPage(comic.id),
+                                    initialPage = mainViewModel.lastPage(activeSourceKey),
                                     settings = settings,
+                                    chapterNav = localChapterNav,
                                     onReadingModeChange = mainViewModel::setReadingMode,
                                     onDirectionChange = mainViewModel::setDirection,
                                     onPageFitModeChange = mainViewModel::setPageFitMode,
-                                    onPageChanged = { page -> mainViewModel.savePage(comic.id, page) },
+                                    onPageChanged = { page -> mainViewModel.savePage(activeSourceKey, page) },
                                     onBack = { navigateBack() }
                                 )
                             }
@@ -392,8 +498,12 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 }
 
                 else -> {
+                    val activeDownloadCount = downloads.count {
+                        it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING
+                    }
                     LibraryScreen(
                         state = library,
+                        activeDownloadCount = activeDownloadCount,
                         onOpenComic = { comic ->
                             mainViewModel.markOpened(comic.id)
                             readerId = comic.id

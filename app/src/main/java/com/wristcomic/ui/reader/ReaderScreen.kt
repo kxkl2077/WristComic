@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -105,6 +106,7 @@ import com.wristcomic.ui.components.AppIcon
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.LoadingSpinner
 import com.wristcomic.ui.components.PillButton
+import com.wristcomic.ui.components.StatusBadge
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.Dispatchers
@@ -119,15 +121,28 @@ import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+data class ChapterItem(
+    val id: String,
+    val title: String,
+    val pageCount: Int = 0
+)
+
 data class ChapterNavigation(
+    val comicTitle: String = "",
     val chapterTitle: String = "",
+    val chapters: List<ChapterItem> = emptyList(),
+    val currentIndex: Int = -1,
     val hasPrev: Boolean = false,
     val hasNext: Boolean = false,
     val prevTitle: String? = null,
     val nextTitle: String? = null,
     val onPrev: (() -> Unit)? = null,
-    val onNext: (() -> Unit)? = null
-)
+    val onNext: (() -> Unit)? = null,
+    val onSelectChapter: ((Int) -> Unit)? = null
+) {
+    val canPickChapter: Boolean
+        get() = chapters.size > 1 && onSelectChapter != null
+}
 
 /** Non-state ratio tracker so decoding a page never triggers recomposition of sibling list items. */
 private class RatioTracker {
@@ -186,6 +201,7 @@ fun ReaderScreen(
     }
     var chromeVisible by remember(comic.id) { mutableStateOf(false) }
     var optionsOpen by remember(comic.id) { mutableStateOf(false) }
+    var chaptersOpen by remember(comic.id) { mutableStateOf(false) }
     var scrubPreviewPage by remember { mutableStateOf<Int?>(null) }
     var chromeInteractionTick by remember { mutableIntStateOf(0) }
     var toastMessage by remember(comic.id) {
@@ -232,6 +248,7 @@ fun ReaderScreen(
     val latestIsRtl by rememberUpdatedState(isRtl)
     val latestChromeVisible by rememberUpdatedState(chromeVisible)
     val latestOptionsOpen by rememberUpdatedState(optionsOpen)
+    val latestChaptersOpen by rememberUpdatedState(chaptersOpen)
 
     fun showToast(message: String) {
         toastMessage = message
@@ -265,8 +282,8 @@ fun ReaderScreen(
         }
     }
 
-    LaunchedEffect(chromeVisible, optionsOpen, scrubPreviewPage, chromeInteractionTick) {
-        if (chromeVisible && !optionsOpen && scrubPreviewPage == null) {
+    LaunchedEffect(chromeVisible, optionsOpen, chaptersOpen, scrubPreviewPage, chromeInteractionTick) {
+        if (chromeVisible && !optionsOpen && !chaptersOpen && scrubPreviewPage == null) {
             delay(5_000L)
             chromeVisible = false
         }
@@ -278,8 +295,8 @@ fun ReaderScreen(
         latestOnPageChanged(page)
     }
 
-    BackHandler(enabled = optionsOpen) {
-        optionsOpen = false
+    BackHandler(enabled = optionsOpen || chaptersOpen) {
+        if (chaptersOpen) chaptersOpen = false else optionsOpen = false
     }
 
     LaunchedEffect(comic.id, continuous, pageCount) {
@@ -333,7 +350,7 @@ fun ReaderScreen(
             .focusRequester(focusRequester)
             .focusable()
             .onRotaryScrollEvent { event ->
-                if (optionsOpen) return@onRotaryScrollEvent false
+                if (optionsOpen || chaptersOpen) return@onRotaryScrollEvent false
                 if (continuous) {
                     scope.launch {
                         continuousListState.scrollBy(event.verticalScrollPixels * 1.35f)
@@ -708,6 +725,10 @@ fun ReaderScreen(
                                     }
                                 },
                                 onTap = { tap ->
+                                    if (latestChaptersOpen) {
+                                        chaptersOpen = false
+                                        return@detectTapGestures
+                                    }
                                     if (latestOptionsOpen) {
                                         optionsOpen = false
                                         return@detectTapGestures
@@ -941,6 +962,10 @@ fun ReaderScreen(
                                 }
                             },
                             onTap = { tap ->
+                                if (latestChaptersOpen) {
+                                    chaptersOpen = false
+                                    return@detectTapGestures
+                                }
                                 if (latestOptionsOpen) {
                                     optionsOpen = false
                                     return@detectTapGestures
@@ -1024,7 +1049,7 @@ fun ReaderScreen(
                     }
                 }
 
-                if (!chromeVisible && !optionsOpen && page == pageCount - 1 && chapterNav?.hasNext == true) {
+                if (!chromeVisible && !optionsOpen && !chaptersOpen && page == pageCount - 1 && chapterNav?.hasNext == true) {
                     Box(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -1041,7 +1066,7 @@ fun ReaderScreen(
         }
 
         // ---------------- Minimal Immersive Indicators ----------------
-        if (!chromeVisible && !optionsOpen) {
+        if (!chromeVisible && !optionsOpen && !chaptersOpen) {
             if (isZoomed) {
                 ZoomResetBadge(
                     scaleProvider = ::currentScaleValue,
@@ -1057,13 +1082,17 @@ fun ReaderScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = viewportHeight * 0.03f)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.45f))
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .border(0.5.dp, WristColors.CardBorder, RoundedCornerShape(50))
+                    .padding(horizontal = 9.dp, vertical = 2.dp)
             ) {
+                val indicatorText = chapterNav?.chapterTitle?.takeIf { it.isNotBlank() && chapterNav.canPickChapter }
+                    ?.let { "${it.take(8)} · ${page + 1}/$pageCount" }
+                    ?: "${page + 1}/$pageCount"
                 AppText(
-                    text = "${page + 1}/$pageCount",
+                    text = indicatorText,
                     style = WristType.Overline,
-                    color = WristColors.Text.copy(alpha = 0.78f),
+                    color = WristColors.Text.copy(alpha = 0.82f),
                     maxLines = 1
                 )
             }
@@ -1074,7 +1103,7 @@ fun ReaderScreen(
         val exitAnim = fadeOut(animationSpec = tween(if (settings.animations) 140 else 0))
 
         AnimatedVisibility(
-            visible = toastMessage != null && !optionsOpen,
+            visible = toastMessage != null && !optionsOpen && !chaptersOpen,
             enter = enterAnim,
             exit = exitAnim,
             modifier = Modifier
@@ -1084,7 +1113,8 @@ fun ReaderScreen(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.80f))
+                    .background(WristColors.HudSurface)
+                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(50))
                     .padding(horizontal = 12.dp, vertical = 6.dp)
             ) {
                 AppText(
@@ -1098,7 +1128,7 @@ fun ReaderScreen(
 
         // ---------------- Top HUD Bar ----------------
         AnimatedVisibility(
-            visible = chromeVisible && !optionsOpen,
+            visible = chromeVisible && !optionsOpen && !chaptersOpen,
             enter = enterAnim,
             exit = exitAnim,
             modifier = Modifier.align(Alignment.TopCenter)
@@ -1106,21 +1136,41 @@ fun ReaderScreen(
             Column(
                 modifier = Modifier.padding(top = viewportHeight * 0.045f),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 val topLabel = chapterNav?.chapterTitle?.takeIf { it.isNotBlank() } ?: comic.title
-                AppText(
-                    text = topLabel,
-                    style = WristType.Overline,
-                    color = WristColors.Text.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    textAlign = TextAlign.Center,
+                val canPick = chapterNav?.canPickChapter == true
+                Box(
                     modifier = Modifier
-                        .width(viewportWidth * 0.50f)
+                        .width(viewportWidth * 0.56f)
                         .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.55f))
-                        .padding(horizontal = 8.dp, vertical = 1.dp)
-                )
+                        .background(WristColors.HudSurface)
+                        .border(
+                            0.75.dp,
+                            if (canPick) WristColors.Amber.copy(alpha = 0.45f) else WristColors.CardBorder,
+                            RoundedCornerShape(50)
+                        )
+                        .let { mod ->
+                            if (canPick) {
+                                mod.clickable {
+                                    bumpChromeTimer()
+                                    chaptersOpen = true
+                                }
+                            } else {
+                                mod
+                            }
+                        }
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppText(
+                        text = if (canPick) "$topLabel ▾" else topLabel,
+                        style = WristType.Overline,
+                        color = if (canPick) WristColors.Amber else WristColors.Text.copy(alpha = 0.88f),
+                        maxLines = 1,
+                        textAlign = TextAlign.Center
+                    )
+                }
 
                 Row(
                     modifier = Modifier.width(viewportWidth * 0.74f),
@@ -1131,16 +1181,17 @@ fun ReaderScreen(
                         onClick = onBack,
                         modifier = Modifier
                             .size(34.dp)
+                            .border(0.75.dp, WristColors.CardBorder, CircleShape)
                             .semantics { contentDescription = "返回" },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = WristColors.Surface.copy(alpha = 0.94f),
+                            containerColor = WristColors.HudSurface,
                             contentColor = WristColors.Text
                         )
                     ) {
                         AppIcon(
                             image = Icons.AutoMirrored.Filled.ArrowBack,
                             tint = WristColors.Text,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(16.dp)
                         )
                     }
 
@@ -1159,11 +1210,12 @@ fun ReaderScreen(
                         },
                         modifier = Modifier
                             .size(width = 46.dp, height = 34.dp)
+                            .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(50))
                             .semantics { contentDescription = "阅读选项" },
                         shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = WristColors.Surface.copy(alpha = 0.94f),
+                            containerColor = WristColors.HudSurface,
                             contentColor = WristColors.Amber
                         )
                     ) {
@@ -1180,20 +1232,23 @@ fun ReaderScreen(
 
         // ---------------- Bottom HUD Card ----------------
         AnimatedVisibility(
-            visible = chromeVisible && !optionsOpen,
+            visible = chromeVisible && !optionsOpen && !chaptersOpen,
             enter = enterAnim,
             exit = exitAnim,
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             val displayPage = scrubPreviewPage ?: page
+            val hasChapterBar = chapterNav != null && (chapterNav.canPickChapter || chapterNav.hasPrev || chapterNav.hasNext)
             Column(
                 modifier = Modifier
-                    .padding(bottom = viewportHeight * 0.085f)
-                    .width(viewportWidth * 0.72f)
+                    .padding(bottom = viewportHeight * 0.075f)
+                    .width(viewportWidth * 0.76f)
                     .clip(RoundedCornerShape(18.dp))
-                    .background(WristColors.Surface.copy(alpha = 0.94f))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .background(WristColors.HudSurface)
+                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(18.dp))
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -1264,6 +1319,54 @@ fun ReaderScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                if (hasChapterBar && chapterNav != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        CompactHudChip(
+                            label = "上一话",
+                            enabled = chapterNav.hasPrev,
+                            highlight = false,
+                            onClick = {
+                                chromeVisible = false
+                                chapterNav.onPrev?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (chapterNav.canPickChapter) {
+                            val idxLabel = if (chapterNav.currentIndex >= 0) {
+                                "选话 ${chapterNav.currentIndex + 1}/${chapterNav.chapters.size}"
+                            } else {
+                                "选话"
+                            }
+                            CompactHudChip(
+                                label = idxLabel,
+                                enabled = true,
+                                highlight = true,
+                                onClick = {
+                                    bumpChromeTimer()
+                                    chaptersOpen = true
+                                },
+                                modifier = Modifier.weight(1.25f)
+                            )
+                        }
+                        CompactHudChip(
+                            label = "下一话",
+                            enabled = chapterNav.hasNext,
+                            highlight = false,
+                            onClick = {
+                                chromeVisible = false
+                                chapterNav.onNext?.invoke()
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
             }
         }
 
@@ -1293,11 +1396,43 @@ fun ReaderScreen(
                 onSelectZoom = { zoom ->
                     setZoomPreset(zoom)
                 },
+                onOpenChapters = if (chapterNav?.canPickChapter == true) {
+                    {
+                        optionsOpen = false
+                        chaptersOpen = true
+                    }
+                } else {
+                    null
+                },
                 onClose = {
                     optionsOpen = false
                     chromeVisible = false
                 }
             )
+        }
+
+        // ---------------- In-Reader Chapter Picker Overlay ----------------
+        AnimatedVisibility(
+            visible = chaptersOpen && chapterNav?.canPickChapter == true,
+            enter = enterAnim,
+            exit = exitAnim,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            chapterNav?.let { nav ->
+                ChapterPickerOverlay(
+                    comicTitle = nav.comicTitle.ifBlank { comic.title },
+                    chapters = nav.chapters,
+                    currentIndex = nav.currentIndex,
+                    onSelect = { index ->
+                        chaptersOpen = false
+                        chromeVisible = false
+                        nav.onSelectChapter?.invoke(index)
+                    },
+                    onClose = {
+                        chaptersOpen = false
+                    }
+                )
+            }
         }
     }
 }
@@ -1516,13 +1651,14 @@ private fun ReaderOptionsOverlay(
     onPageFitModeChange: (PageFitMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
     onSelectZoom: (Float) -> Unit,
+    onOpenChapters: (() -> Unit)?,
     onClose: () -> Unit
 ) {
     val scrollState = rememberScrollState()
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.88f))
+            .background(WristColors.Scrim)
     ) {
         Column(
             modifier = Modifier
@@ -1630,8 +1766,22 @@ private fun ReaderOptionsOverlay(
                 )
             }
 
-            if (chapterNav != null && (chapterNav.hasPrev || chapterNav.hasNext)) {
+            if (chapterNav != null && (chapterNav.canPickChapter || chapterNav.hasPrev || chapterNav.hasNext)) {
                 OptionGroupLabel("切换章节")
+                if (onOpenChapters != null) {
+                    val chapterProgress = if (chapterNav.currentIndex >= 0) {
+                        "选话目录 (${chapterNav.currentIndex + 1}/${chapterNav.chapters.size})"
+                    } else {
+                        "选话目录 (${chapterNav.chapters.size} 话)"
+                    }
+                    PillButton(
+                        text = chapterProgress,
+                        selected = false,
+                        animate = false,
+                        onClick = onOpenChapters,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1668,6 +1818,166 @@ private fun ReaderOptionsOverlay(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(10.dp))
+        }
+    }
+}
+
+@Composable
+private fun CompactHudChip(
+    label: String,
+    enabled: Boolean,
+    highlight: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(50)
+    Box(
+        modifier = modifier
+            .height(26.dp)
+            .clip(shape)
+            .background(
+                when {
+                    !enabled -> WristColors.SurfaceHigh.copy(alpha = 0.35f)
+                    highlight -> WristColors.AmberTint
+                    else -> WristColors.SurfaceHigh
+                }
+            )
+            .border(
+                width = 0.5.dp,
+                color = if (highlight && enabled) WristColors.Amber.copy(alpha = 0.45f) else WristColors.CardBorder,
+                shape = shape
+            )
+            .let { if (enabled) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 5.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AppText(
+            text = label,
+            style = WristType.Overline,
+            color = when {
+                !enabled -> WristColors.TextMuted.copy(alpha = 0.42f)
+                highlight -> WristColors.Amber
+                else -> WristColors.Text
+            },
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun ChapterPickerOverlay(
+    comicTitle: String,
+    chapters: List<ChapterItem>,
+    currentIndex: Int,
+    onSelect: (Int) -> Unit,
+    onClose: () -> Unit
+) {
+    var reversed by remember { mutableStateOf(false) }
+    val indexed = remember(chapters, reversed) {
+        val list = chapters.mapIndexed { idx, item -> idx to item }
+        if (reversed) list.asReversed() else list
+    }
+    val initialVisible = remember(indexed, currentIndex) {
+        indexed.indexOfFirst { it.first == currentIndex }.coerceAtLeast(0)
+    }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialVisible)
+
+    LaunchedEffect(reversed, currentIndex) {
+        val target = indexed.indexOfFirst { it.first == currentIndex }.coerceAtLeast(0)
+        listState.scrollToItem(target)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(WristColors.Scrim)
+    ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 36.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            item(key = "header") {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppText("选话", style = WristType.Title, color = WristColors.Text)
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            if (chapters.size > 3) {
+                                CompactOptionChip(
+                                    label = if (reversed) "倒序" else "正序",
+                                    selected = false,
+                                    onClick = { reversed = !reversed },
+                                    modifier = Modifier.width(42.dp)
+                                )
+                            }
+                            CompactOptionChip(
+                                label = "关闭",
+                                selected = true,
+                                onClick = onClose,
+                                modifier = Modifier.width(42.dp)
+                            )
+                        }
+                    }
+                    AppText(
+                        text = "$comicTitle · 共 ${chapters.size} 话",
+                        style = WristType.Overline,
+                        color = WristColors.TextMuted,
+                        maxLines = 1,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            items(indexed.size, key = { indexed[it].second.id + "#" + indexed[it].first }) { pos ->
+                val (originalIdx, item) = indexed[pos]
+                val active = originalIdx == currentIndex
+                val shape = RoundedCornerShape(14.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(if (active) WristColors.AmberTint else WristColors.Surface)
+                        .border(
+                            width = if (active) 1.dp else 0.75.dp,
+                            color = if (active) WristColors.Amber.copy(alpha = 0.7f) else WristColors.CardBorder,
+                            shape = shape
+                        )
+                        .clickable { onSelect(originalIdx) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        AppText(
+                            text = item.title,
+                            style = WristType.Label,
+                            color = if (active) WristColors.Amber else WristColors.Text,
+                            maxLines = 2
+                        )
+                        if (item.pageCount > 0) {
+                            AppText(
+                                text = "${item.pageCount} 页",
+                                style = WristType.Overline,
+                                color = WristColors.TextMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    if (active) {
+                        Spacer(Modifier.width(6.dp))
+                        StatusBadge("当前")
+                    }
+                }
+            }
         }
     }
 }

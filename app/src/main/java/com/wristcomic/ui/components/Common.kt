@@ -6,6 +6,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,24 +15,25 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,13 +42,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -54,7 +60,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.Canvas
+import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
+import androidx.wear.compose.foundation.lazy.ScalingLazyListScope
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
@@ -96,7 +107,7 @@ fun AppIcon(
 @Composable
 fun WatchTime(
     modifier: Modifier = Modifier,
-    color: Color = WristColors.TextMuted
+    color: Color = WristColors.TextSecondary
 ) {
     var now by remember { mutableStateOf(LocalTime.now()) }
     LaunchedEffect(Unit) {
@@ -118,74 +129,209 @@ fun WatchTime(
 
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
+/**
+ * Round-watch-first Wear OS page container:
+ * - Pure OLED black background
+ * - Pinned top clock with smooth edge vignette so scrolling never collides with time
+ * - ScalingLazyColumn with natural circular-bezel scaling and generous top/bottom safe chords
+ * - Optional pinned bottom overlay (e.g. batch download CTA)
+ */
+@OptIn(ExperimentalWearFoundationApi::class)
+@Composable
+fun WearPageScaffold(
+    modifier: Modifier = Modifier,
+    listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
+    showClock: Boolean = true,
+    bottomPadding: Dp = 44.dp,
+    itemSpacing: Dp = 7.dp,
+    bottomOverlay: (@Composable BoxScope.() -> Unit)? = null,
+    content: ScalingLazyListScope.() -> Unit
+) {
+    val isRound = LocalConfiguration.current.isScreenRound
+    val sidePad = if (isRound) 15.dp else 10.dp
+    val topPad = if (showClock) 26.dp else 18.dp
+    val topFade = remember {
+        Brush.verticalGradient(listOf(Color.Black, Color(0xCC000000), Color.Transparent))
+    }
+    val bottomFade = remember {
+        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color.Black))
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(WristColors.Background)
+    ) {
+        ScalingLazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxSize(),
+            autoCentering = null,
+            scalingParams = ScalingLazyColumnDefaults.scalingParams(
+                edgeScale = 0.72f,
+                edgeAlpha = 0.5f,
+                minElementHeight = 0.2f,
+                maxElementHeight = 0.7f
+            ),
+            contentPadding = PaddingValues(
+                start = sidePad,
+                end = sidePad,
+                top = topPad,
+                bottom = bottomPadding
+            ),
+            verticalArrangement = Arrangement.spacedBy(itemSpacing),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            content = content
+        )
+
+        if (showClock) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(26.dp)
+                    .align(Alignment.TopCenter)
+                    .background(topFade),
+                contentAlignment = Alignment.TopCenter
+            ) {
+                WatchTime(
+                    modifier = Modifier.padding(top = 5.dp),
+                    color = WristColors.TextSecondary.copy(alpha = 0.85f)
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(if (bottomOverlay != null) 54.dp else 22.dp)
+                .align(Alignment.BottomCenter)
+                .background(bottomFade)
+        )
+
+        if (bottomOverlay != null) {
+            bottomOverlay()
+        }
+    }
+}
+
+@Composable
+fun WristCard(
+    modifier: Modifier = Modifier,
+    radius: Dp = 20.dp,
+    containerColor: Color = WristColors.Surface,
+    borderColor: Color = WristColors.CardBorder,
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(12.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(radius)
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, shape)
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
+            .padding(contentPadding),
+        content = content
+    )
+}
+
+@Composable
+fun StatusBadge(
+    text: String,
+    modifier: Modifier = Modifier,
+    containerColor: Color = WristColors.AccentTint,
+    contentColor: Color = WristColors.AccentSoft
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(50))
+            .background(containerColor)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AppText(
+            text = text,
+            style = WristType.Overline,
+            color = contentColor,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 fun PillButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    tinted: Boolean = false,
     icon: ImageVector? = null,
     enabled: Boolean = true,
-    animate: Boolean = true
+    animate: Boolean = true,
+    danger: Boolean = false
 ) {
-    val content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit = {
-        if (icon != null) {
-            AppIcon(icon, if (selected) WristColors.Ink else WristColors.Text, Modifier.size(16.dp))
-            Spacer(Modifier.size(6.dp))
-        }
-        Text(text, style = WristType.Label, maxLines = 1)
-    }
-    if (!animate) {
-        val staticModifier = modifier.heightIn(min = 40.dp)
-        if (selected) {
-            Button(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = staticModifier,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                content = content
-            )
-        } else {
-            FilledTonalButton(
-                onClick = onClick,
-                enabled = enabled,
-                modifier = staticModifier,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                content = content
-            )
-        }
-        return
-    }
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
+        targetValue = if (animate && pressed && enabled) 0.96f else 1f,
         animationSpec = tween(durationMillis = 80),
         label = "press"
     )
-    val animatedModifier = modifier
-        .heightIn(min = 40.dp)
+    val shape = RoundedCornerShape(50)
+    val accentGradient = remember {
+        Brush.horizontalGradient(listOf(WristColors.Accent, WristColors.AccentDeep))
+    }
+    val contentColor = when {
+        danger && selected -> WristColors.Ink
+        danger -> WristColors.Coral
+        selected -> WristColors.Ink
+        tinted -> WristColors.AccentSoft
+        else -> WristColors.Text
+    }
+    val baseModifier = modifier
+        .heightIn(min = 36.dp)
+        .alpha(if (enabled) 1f else 0.42f)
         .graphicsLayer {
             scaleX = pressScale
             scaleY = pressScale
         }
-    if (selected) {
-        Button(
-            onClick = onClick,
+        .clip(shape)
+        .let { mod ->
+            when {
+                danger && selected -> mod.background(WristColors.Coral)
+                danger -> mod.background(WristColors.CoralTint)
+                    .border(0.75.dp, WristColors.Coral.copy(alpha = 0.35f), shape)
+                selected -> mod.background(accentGradient)
+                tinted -> mod.background(WristColors.AccentTint)
+                    .border(0.75.dp, WristColors.Accent.copy(alpha = 0.32f), shape)
+                else -> mod.background(WristColors.SurfaceHigh)
+                    .border(0.75.dp, WristColors.CardBorder, shape)
+            }
+        }
+        .clickable(
             enabled = enabled,
             interactionSource = interaction,
-            modifier = animatedModifier,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            content = content
+            indication = null,
+            role = Role.Button,
+            onClick = onClick
         )
-    } else {
-        FilledTonalButton(
-            onClick = onClick,
-            enabled = enabled,
-            interactionSource = interaction,
-            modifier = animatedModifier,
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-            content = content
+        .padding(horizontal = 12.dp, vertical = 8.dp)
+
+    Row(
+        modifier = baseModifier,
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (icon != null) {
+            AppIcon(icon, contentColor, Modifier.size(14.dp))
+            Spacer(Modifier.width(5.dp))
+        }
+        AppText(
+            text = text,
+            style = WristType.Label,
+            color = contentColor,
+            maxLines = 1
         )
     }
 }
@@ -196,19 +342,96 @@ fun RoundIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 40.dp
+    size: Dp = 36.dp,
+    tint: Color = WristColors.Text,
+    containerColor: Color = WristColors.SurfaceHigh,
+    borderColor: Color = WristColors.CardBorder,
+    badgeDot: Boolean = false
 ) {
-    FilledTonalIconButton(onClick = onClick, modifier = modifier.size(size)
-        .semantics { this.contentDescription = contentDescription }) {
-        AppIcon(icon, WristColors.Text, Modifier.size(size * 0.5f))
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(containerColor)
+            .border(0.75.dp, borderColor, CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { this.contentDescription = contentDescription },
+        contentAlignment = Alignment.Center
+    ) {
+        AppIcon(icon, tint, Modifier.size(size * 0.48f))
+        if (badgeDot) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 6.dp, end = 6.dp)
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(WristColors.Accent)
+            )
+        }
     }
 }
+
+@Composable
+fun CircleDockAction(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    badgeDot: Boolean = false
+) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(38.dp)
+                .clip(CircleShape)
+                .background(if (primary) WristColors.Accent else WristColors.SurfaceHigh)
+                .border(
+                    width = 0.75.dp,
+                    color = if (primary) WristColors.AccentSoft.copy(alpha = 0.4f) else WristColors.CardBorder,
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            AppIcon(
+                image = icon,
+                tint = if (primary) WristColors.Ink else WristColors.Text,
+                modifier = Modifier.size(18.dp)
+            )
+            if (badgeDot) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = 6.dp, end = 6.dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(WristColors.Mint)
+                )
+            }
+        }
+        AppText(
+            text = label,
+            style = WristType.Overline,
+            color = if (primary) WristColors.AccentSoft else WristColors.TextSecondary,
+            maxLines = 1
+        )
+    }
+}
+
 @Composable
 fun ProgressTrack(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 4.dp,
-    color: Color = WristColors.Amber
+    height: Dp = 3.dp,
+    color: Color = WristColors.Accent
 ) {
     Box(
         modifier = modifier
@@ -229,8 +452,8 @@ fun ProgressTrack(
 @Composable
 fun LoadingSpinner(
     modifier: Modifier = Modifier,
-    color: Color = WristColors.Amber,
-    size: Dp = 26.dp
+    color: Color = WristColors.Accent,
+    size: Dp = 24.dp
 ) {
     val transition = rememberInfiniteTransition(label = "spinner")
     val angle by transition.animateFloat(
@@ -253,38 +476,98 @@ fun LoadingSpinner(
         )
     }
 }
+
 @Composable
-fun ScreenHeader(title: String, subtitle: String = "", onBack: (() -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+fun ScreenHeader(
+    title: String,
+    subtitle: String = "",
+    onBack: (() -> Unit)? = null
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
         if (onBack != null) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                RoundIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack, size = 40.dp)
-                AppText(title, style = WristType.Title, maxLines = 1)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                RoundIconButton(
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    contentDescription = "返回",
+                    onClick = onBack,
+                    size = 30.dp
+                )
+                AppText(
+                    text = title,
+                    style = WristType.Title,
+                    maxLines = 1,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
+                )
+                Spacer(Modifier.size(30.dp))
             }
         } else {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
-                AppText(title, style = WristType.Hero)
-                WatchTime()
-            }
+            AppText(
+                text = title,
+                style = WristType.Hero,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
         }
         if (subtitle.isNotBlank()) {
-            Spacer(Modifier.height(3.dp))
-            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted,
-                textAlign = TextAlign.Center, maxLines = 2)
+            Spacer(Modifier.height(2.dp))
+            AppText(
+                text = subtitle,
+                style = WristType.Overline,
+                color = WristColors.TextMuted,
+                textAlign = TextAlign.Center,
+                maxLines = 2
+            )
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(2.dp))
     }
 }
 
 @Composable
-fun SectionHeading(title: String, trailing: String = "") {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+fun SectionHeading(
+    title: String,
+    trailing: String = "",
+    onTrailingClick: (() -> Unit)? = null,
+    trailingHighlight: Boolean = false
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 6.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween) {
-        AppText(title, style = WristType.Label, color = WristColors.TextMuted)
-        if (trailing.isNotBlank()) AppText(trailing, style = WristType.Caption, color = WristColors.TextMuted)
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        AppText(title, style = WristType.Overline, color = WristColors.TextMuted)
+        if (trailing.isNotBlank()) {
+            if (onTrailingClick != null) {
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(if (trailingHighlight) WristColors.AccentTint else WristColors.SurfaceHigh)
+                        .border(
+                            0.5.dp,
+                            if (trailingHighlight) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
+                            RoundedCornerShape(50)
+                        )
+                        .clickable(onClick = onTrailingClick)
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    AppText(
+                        text = trailing,
+                        style = WristType.Overline,
+                        color = if (trailingHighlight) WristColors.AccentSoft else WristColors.TextSecondary
+                    )
+                }
+            } else {
+                AppText(trailing, style = WristType.Overline, color = WristColors.TextMuted)
+            }
+        }
     }
 }

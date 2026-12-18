@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.File
 import java.util.Locale
@@ -26,28 +27,42 @@ class ComicRepository(context: Context) {
 
     val storagePath: String get() = comicsDir.absolutePath
 
-    private data class CachedScanItem(
+    private data class CachedCover(
         val stamp: String,
-        val entry: ScannedComic
+        val bitmap: Bitmap?
     )
 
-    // Scanning decodes a cover per comic, so both the full scan and individual comic entries
-    // are cached by file stamp. Adding/removing one comic only decodes that single delta.
+    private data class ChapterMeta(
+        val albumId: String?,
+        val albumName: String?,
+        val chapterId: String?,
+        val chapterName: String?,
+        val sort: Int
+    )
+
+    private data class SeriesBucket(
+        val id: String,
+        var title: String,
+        var albumId: String?,
+        var rootDir: File?,
+        val chapters: MutableList<ComicChapter> = mutableListOf()
+    )
+
     private val scanLock = Any()
     private var cachedKey: String? = null
     private var cachedEntries: List<ScannedComic>? = null
-    private val itemCache = HashMap<String, CachedScanItem>()
+    private val coverCache = HashMap<String, CachedCover>()
 
     fun invalidate() {
         synchronized(scanLock) {
             cachedKey = null
             cachedEntries = null
-            itemCache.clear()
+            coverCache.clear()
         }
     }
 
     private fun entryStamp(file: File): String {
-        val size = if (file.isDirectory) folderStamp(file) else file.length()
+        val size = if (file.isDirectory) folderStamp(file, depth = 2) else file.length()
         return "${file.name}:$size:${file.lastModified()}"
     }
 
@@ -57,9 +72,10 @@ class ComicRepository(context: Context) {
         return "$demo#${files.size}#$items"
     }
 
-    private fun folderStamp(dir: File): Long = runCatching {
+    private fun folderStamp(dir: File, depth: Int): Long = runCatching {
         dir.listFiles().orEmpty().sumOf { child ->
-            child.lastModified() xor child.length() xor (child.name.hashCode().toLong())
+            val own = child.lastModified() xor child.length() xor (child.name.hashCode().toLong())
+            if (depth > 1 && child.isDirectory) own xor folderStamp(child, depth - 1) else own
         }
     }.getOrDefault(0L)
 
@@ -82,97 +98,318 @@ class ComicRepository(context: Context) {
 
     private fun scanNow(files: List<File>, force: Boolean): List<ScannedComic> {
         val result = ArrayList<ScannedComic>()
-        val activeIds = HashSet<String>()
+        val activeCoverKeys = HashSet<String>()
+        val seriesBuckets = LinkedHashMap<String, SeriesBucket>()
+        val ungroupedCandidates = ArrayList<Pair<File, ComicChapter>>()
 
         if (!libraryPrefs.getBoolean("demo_removed", false)) {
-            val demoId = "demo:stardust"
-            activeIds += demoId
-            val cachedDemo = if (!force) synchronized(scanLock) { itemCache[demoId]?.entry } else null
-            val demo = cachedDemo ?: runCatching { scanDemo() }.getOrNull()?.also { entry ->
-                synchronized(scanLock) { itemCache[demoId] = CachedScanItem("demo", entry) }
+            val demo = runCatching { scanDemo(force) }.getOrNull()
+            if (demo != null) {
+                activeCoverKeys += "demo:stardust"
+                result += demo
             }
-            if (demo != null) result += demo
         }
 
         for (file in files) {
             when {
                 file.isDirectory -> {
-                    val id = "folder:${file.name}"
-                    val stamp = entryStamp(file)
-                    val cached = if (!force) {
-                        synchronized(scanLock) { itemCache[id]?.takeIf { it.stamp == stamp }?.entry }
-                    } else null
-                    if (cached != null) {
-                        activeIds += id
-                        result += cached
-                        continue
-                    }
-                    runCatching {
-                        FolderComicSource(file).use { source ->
-                            if (source.pageCount > 0) {
-                                val scanned = ScannedComic(
-                                    comic = Comic(
-                                        id = id,
-                                        title = prettyTitle(file.name),
-                                        kind = ComicKind.FOLDER,
-                                        location = file.absolutePath,
-                                        pageCount = source.pageCount
-                                    ),
-                                    cover = decodeCover(source)
+                    val directPages = countFolderPages(file)
+                    if (directPages > 0) {
+                        val meta = readChapterMeta(File(file, "meta.json"))
+                        if (meta != null && (!meta.albumId.isNullOrBlank() || !meta.albumName.isNullOrBlank())) {
+                            val seriesTitle = meta.albumName?.takeIf { it.isNotBlank() }
+                                ?: prettyTitle(file.name.substringBefore(" - "))
+                            val bucketKey = seriesKey(meta.albumId, seriesTitle)
+                            val bucket = seriesBuckets.getOrPut(bucketKey) {
+                                SeriesBucket(
+                                    id = bucketKey,
+                                    title = seriesTitle,
+                                    albumId = meta.albumId?.takeIf { it.isNotBlank() },
+                                    rootDir = null
                                 )
-                                activeIds += id
-                                synchronized(scanLock) { itemCache[id] = CachedScanItem(stamp, scanned) }
-                                result += scanned
                             }
+                            if (bucket.albumId.isNullOrBlank() && !meta.albumId.isNullOrBlank()) {
+                                bucket.albumId = meta.albumId
+                            }
+                            val chTitle = meta.chapterName?.takeIf { it.isNotBlank() }
+                                ?: file.name.substringAfter(" - ", prettyTitle(file.name))
+                            val chId = meta.chapterId?.takeIf { it.isNotBlank() }
+                                ?.let { "chapter:${meta.albumId.orEmpty()}:$it" }
+                                ?: "folder:${file.name}"
+                            bucket.chapters += ComicChapter(
+                                id = chId,
+                                title = chTitle,
+                                kind = ComicKind.FOLDER,
+                                location = file.absolutePath,
+                                pageCount = directPages,
+                                sortOrder = meta.sort
+                            )
+                        } else {
+                            // Standalone folder or legacy flat folder without meta.json
+                            val chapter = ComicChapter(
+                                id = "folder:${file.name}",
+                                title = prettyTitle(file.name),
+                                kind = ComicKind.FOLDER,
+                                location = file.absolutePath,
+                                pageCount = directPages
+                            )
+                            ungroupedCandidates += file to chapter
+                        }
+                    } else {
+                        // Nested series folder: Comics/<SeriesName>/<ChapterFolder or Chapter.cbz>
+                        val albumMeta = readAlbumMeta(File(file, "album.json"))
+                        var discoveredAlbumId = albumMeta?.first?.takeIf { it.isNotBlank() }
+                        var discoveredAlbumName = albumMeta?.second?.takeIf { it.isNotBlank() }
+                        val childChapters = ArrayList<ComicChapter>()
+
+                        val children = file.listFiles().orEmpty()
+                            .sortedWith(Comparator { a, b -> naturalCompare(a.name, b.name) })
+
+                        for (child in children) {
+                            when {
+                                child.isDirectory -> {
+                                    val pages = countFolderPages(child)
+                                    if (pages > 0) {
+                                        val meta = readChapterMeta(File(child, "meta.json"))
+                                        if (discoveredAlbumId == null && !meta?.albumId.isNullOrBlank()) {
+                                            discoveredAlbumId = meta?.albumId
+                                        }
+                                        if (discoveredAlbumName == null && !meta?.albumName.isNullOrBlank()) {
+                                            discoveredAlbumName = meta?.albumName
+                                        }
+                                        val chTitle = meta?.chapterName?.takeIf { it.isNotBlank() }
+                                            ?: prettyTitle(child.name)
+                                        val chId = meta?.chapterId?.takeIf { it.isNotBlank() }
+                                            ?.let { "chapter:${discoveredAlbumId.orEmpty()}:$it" }
+                                            ?: "folder:${file.name}/${child.name}"
+                                        childChapters += ComicChapter(
+                                            id = chId,
+                                            title = chTitle,
+                                            kind = ComicKind.FOLDER,
+                                            location = child.absolutePath,
+                                            pageCount = pages,
+                                            sortOrder = meta?.sort ?: Int.MAX_VALUE
+                                        )
+                                    }
+                                }
+
+                                child.isFile && child.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS -> {
+                                    val pages = countArchivePages(child)
+                                    if (pages > 0) {
+                                        childChapters += ComicChapter(
+                                            id = "archive:${file.name}/${child.name}",
+                                            title = prettyTitle(child.name),
+                                            kind = ComicKind.ARCHIVE,
+                                            location = child.absolutePath,
+                                            pageCount = pages
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        if (childChapters.isNotEmpty()) {
+                            val seriesTitle = discoveredAlbumName ?: prettyTitle(file.name)
+                            val bucketKey = seriesKey(discoveredAlbumId, seriesTitle)
+                            val bucket = seriesBuckets.getOrPut(bucketKey) {
+                                SeriesBucket(
+                                    id = bucketKey,
+                                    title = seriesTitle,
+                                    albumId = discoveredAlbumId,
+                                    rootDir = file
+                                )
+                            }
+                            if (bucket.rootDir == null) bucket.rootDir = file
+                            if (bucket.albumId.isNullOrBlank() && !discoveredAlbumId.isNullOrBlank()) {
+                                bucket.albumId = discoveredAlbumId
+                            }
+                            bucket.chapters += childChapters
                         }
                     }
                 }
 
                 file.isFile && file.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS -> {
-                    val id = "archive:${file.name}"
-                    val stamp = entryStamp(file)
-                    val cached = if (!force) {
-                        synchronized(scanLock) { itemCache[id]?.takeIf { it.stamp == stamp }?.entry }
-                    } else null
-                    if (cached != null) {
-                        activeIds += id
-                        result += cached
-                        continue
-                    }
-                    runCatching {
-                        ArchiveComicSource(file).use { source ->
-                            if (source.pageCount > 0) {
-                                val scanned = ScannedComic(
-                                    comic = Comic(
-                                        id = id,
-                                        title = prettyTitle(file.name),
-                                        kind = ComicKind.ARCHIVE,
-                                        location = file.absolutePath,
-                                        pageCount = source.pageCount
-                                    ),
-                                    cover = decodeCover(source)
-                                )
-                                activeIds += id
-                                synchronized(scanLock) { itemCache[id] = CachedScanItem(stamp, scanned) }
-                                result += scanned
-                            }
-                        }
+                    val pages = countArchivePages(file)
+                    if (pages > 0) {
+                        val chapter = ComicChapter(
+                            id = "archive:${file.name}",
+                            title = prettyTitle(file.name),
+                            kind = ComicKind.ARCHIVE,
+                            location = file.absolutePath,
+                            pageCount = pages
+                        )
+                        ungroupedCandidates += file to chapter
                     }
                 }
             }
         }
 
+        // Group ungrouped flat items sharing "<SeriesName> - <ChapterName>" prefix when 2+ match
+        val prefixGroups = HashMap<String, MutableList<Pair<File, ComicChapter>>>()
+        val standaloneItems = ArrayList<Pair<File, ComicChapter>>()
+
+        for (pair in ungroupedCandidates) {
+            val baseName = if (pair.first.isFile) pair.first.nameWithoutExtension else pair.first.name
+            val sepIndex = baseName.indexOf(" - ")
+            if (sepIndex > 0 && sepIndex + 3 < baseName.length) {
+                val prefix = baseName.substring(0, sepIndex).trim()
+                if (prefix.isNotEmpty()) {
+                    prefixGroups.getOrPut(prefix) { mutableListOf() }.add(pair)
+                    continue
+                }
+            }
+            standaloneItems += pair
+        }
+
+        for ((prefix, list) in prefixGroups) {
+            val existingKey = seriesKey(null, prefix)
+            if (list.size >= 2 || seriesBuckets.containsKey(existingKey)) {
+                val bucket = seriesBuckets.getOrPut(existingKey) {
+                    SeriesBucket(
+                        id = existingKey,
+                        title = prettyTitle(prefix),
+                        albumId = null,
+                        rootDir = null
+                    )
+                }
+                for ((file, ch) in list) {
+                    val baseName = if (file.isFile) file.nameWithoutExtension else file.name
+                    val chName = baseName.substringAfter(" - ").trim().ifEmpty { ch.title }
+                    bucket.chapters += ch.copy(title = prettyTitle(chName))
+                }
+            } else {
+                standaloneItems += list
+            }
+        }
+
+        // Emit grouped series comics
+        for (bucket in seriesBuckets.values) {
+            val sortedChapters = bucket.chapters
+                .distinctBy { it.location }
+                .sortedWith(
+                    compareBy<ComicChapter> { it.sortOrder == Int.MAX_VALUE }
+                        .thenBy { it.sortOrder }
+                        .thenComparator { a, b -> naturalCompare(a.title, b.title) }
+                )
+            if (sortedChapters.isEmpty()) continue
+            val totalPages = sortedChapters.sumOf { it.pageCount }
+            val firstChapter = sortedChapters.first()
+            val coverKey = "cover:${firstChapter.location}"
+            val coverStamp = entryStamp(File(firstChapter.location))
+            activeCoverKeys += coverKey
+            val cover = cachedOrDecodeCover(coverKey, coverStamp, force) {
+                openChapter(firstChapter).use { decodeCover(it) }
+            }
+            val comic = Comic(
+                id = bucket.id,
+                title = bucket.title,
+                kind = ComicKind.SERIES,
+                location = bucket.rootDir?.absolutePath ?: firstChapter.location,
+                pageCount = totalPages,
+                chapters = sortedChapters,
+                albumId = bucket.albumId
+            )
+            result += ScannedComic(comic = comic, cover = cover)
+        }
+
+        // Emit standalone single-chapter comics
+        for ((file, chapter) in standaloneItems) {
+            val coverKey = "cover:${file.absolutePath}"
+            val coverStamp = entryStamp(file)
+            activeCoverKeys += coverKey
+            val cover = cachedOrDecodeCover(coverKey, coverStamp, force) {
+                openChapter(chapter).use { decodeCover(it) }
+            }
+            val comic = Comic(
+                id = chapter.id,
+                title = chapter.title,
+                kind = chapter.kind,
+                location = chapter.location,
+                pageCount = chapter.pageCount
+            )
+            result += ScannedComic(comic = comic, cover = cover)
+        }
+
         synchronized(scanLock) {
-            itemCache.keys.retainAll(activeIds)
+            coverCache.keys.retainAll(activeCoverKeys)
         }
         return result
+    }
+
+    private fun seriesKey(albumId: String?, title: String): String {
+        val cleanId = albumId?.trim()?.takeIf { it.isNotEmpty() }
+        return if (cleanId != null) "series:copy:$cleanId" else "series:name:${title.lowercase(Locale.ROOT)}"
+    }
+
+    private fun countFolderPages(dir: File): Int = runCatching {
+        FolderComicSource(dir).use { it.pageCount }
+    }.getOrDefault(0)
+
+    private fun countArchivePages(file: File): Int = runCatching {
+        ArchiveComicSource(file).use { it.pageCount }
+    }.getOrDefault(0)
+
+    private fun readAlbumMeta(file: File): Pair<String?, String?>? {
+        if (!file.isFile) return null
+        return runCatching {
+            val json = JSONObject(file.readText())
+            json.optString("albumId").takeIf { it.isNotBlank() } to
+                json.optString("albumName").takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
+    private fun readChapterMeta(file: File): ChapterMeta? {
+        if (!file.isFile) return null
+        return runCatching {
+            val json = JSONObject(file.readText())
+            val sortVal = if (json.has("sort")) json.optInt("sort", Int.MAX_VALUE) else Int.MAX_VALUE
+            ChapterMeta(
+                albumId = json.optString("albumId").takeIf { it.isNotBlank() },
+                albumName = json.optString("albumName").takeIf { it.isNotBlank() },
+                chapterId = json.optString("chapterId").takeIf { it.isNotBlank() },
+                chapterName = json.optString("chapterName").takeIf { it.isNotBlank() },
+                sort = sortVal
+            )
+        }.getOrNull()
+    }
+
+    private fun cachedOrDecodeCover(
+        key: String,
+        stamp: String,
+        force: Boolean,
+        decode: () -> Bitmap?
+    ): Bitmap? {
+        if (!force) {
+            synchronized(scanLock) {
+                coverCache[key]?.takeIf { it.stamp == stamp && it.bitmap?.isRecycled != true }?.let {
+                    return it.bitmap
+                }
+            }
+        }
+        val bitmap = runCatching { decode() }.getOrNull()
+        synchronized(scanLock) {
+            coverCache[key] = CachedCover(stamp, bitmap)
+        }
+        return bitmap
     }
 
     fun open(comic: Comic): ComicSource = when (comic.kind) {
         ComicKind.DEMO -> AssetsComicSource(appContext)
         ComicKind.ARCHIVE -> ArchiveComicSource(File(comic.location))
         ComicKind.FOLDER -> FolderComicSource(File(comic.location))
+        ComicKind.SERIES -> {
+            val first = comic.chapters.firstOrNull()
+                ?: throw IllegalStateException("该漫画没有可读章节")
+            openChapter(first)
+        }
         ComicKind.ONLINE -> throw IllegalStateException("在线漫画由 MainViewModel 单独打开")
+    }
+
+    fun openChapter(chapter: ComicChapter): ComicSource = when (chapter.kind) {
+        ComicKind.DEMO -> AssetsComicSource(appContext)
+        ComicKind.ARCHIVE -> ArchiveComicSource(File(chapter.location))
+        ComicKind.FOLDER -> FolderComicSource(File(chapter.location))
+        ComicKind.SERIES, ComicKind.ONLINE -> throw IllegalStateException("不支持直接打开章节类型: ${chapter.kind}")
     }
 
     suspend fun delete(comic: Comic) = withContext(Dispatchers.IO) {
@@ -181,40 +418,82 @@ class ComicRepository(context: Context) {
             invalidate()
             return@withContext
         }
-        require(comic.kind == ComicKind.ARCHIVE || comic.kind == ComicKind.FOLDER) { "请在书架删除本地漫画" }
+        require(
+            comic.kind == ComicKind.ARCHIVE ||
+                comic.kind == ComicKind.FOLDER ||
+                comic.kind == ComicKind.SERIES
+        ) { "请在书架删除本地漫画" }
+
         val root = comicsDir.canonicalFile
-        val target = File(comic.location).absoluteFile
-        require(target.parentFile?.canonicalFile == root && target.canonicalFile.parentFile == root) {
-            "漫画位置发生变化，请刷新书架后重试"
-        }
-        if (target.exists()) {
-            // walkFileTree does not follow symbolic links: a link inside a
-            // comic folder is deleted as a link, without touching its target.
-            java.nio.file.Files.walkFileTree(target.toPath(), object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
-                override fun visitFile(path: java.nio.file.Path, attrs: java.nio.file.attribute.BasicFileAttributes): java.nio.file.FileVisitResult {
-                    java.nio.file.Files.delete(path)
-                    return java.nio.file.FileVisitResult.CONTINUE
+        val targets = LinkedHashSet<File>()
+
+        if (comic.kind == ComicKind.SERIES) {
+            val loc = File(comic.location).absoluteFile
+            if (loc.parentFile?.canonicalFile == root) {
+                targets += loc
+            }
+            for (chapter in comic.chapters) {
+                var current: File? = File(chapter.location).absoluteFile
+                while (current != null && current.parentFile?.canonicalFile != root) {
+                    current = current.parentFile
                 }
-                override fun postVisitDirectory(path: java.nio.file.Path, error: java.io.IOException?): java.nio.file.FileVisitResult {
-                    if (error != null) throw error
-                    java.nio.file.Files.delete(path)
-                    return java.nio.file.FileVisitResult.CONTINUE
+                if (current != null && current.parentFile?.canonicalFile == root) {
+                    targets += current
                 }
-            })
-            check(!target.exists()) { "删除未完成，请刷新书架后重试" }
+            }
+        } else {
+            targets += File(comic.location).absoluteFile
         }
+
+        require(targets.isNotEmpty()) { "漫画位置发生变化，请刷新书架后重试" }
+        for (target in targets) {
+            require(target.parentFile?.canonicalFile == root && target.canonicalFile.parentFile == root) {
+                "漫画位置发生变化，请刷新书架后重试"
+            }
+        }
+
+        for (target in targets) {
+            if (target.exists()) {
+                java.nio.file.Files.walkFileTree(
+                    target.toPath(),
+                    object : java.nio.file.SimpleFileVisitor<java.nio.file.Path>() {
+                        override fun visitFile(
+                            path: java.nio.file.Path,
+                            attrs: java.nio.file.attribute.BasicFileAttributes
+                        ): java.nio.file.FileVisitResult {
+                            java.nio.file.Files.delete(path)
+                            return java.nio.file.FileVisitResult.CONTINUE
+                        }
+
+                        override fun postVisitDirectory(
+                            path: java.nio.file.Path,
+                            error: java.io.IOException?
+                        ): java.nio.file.FileVisitResult {
+                            if (error != null) throw error
+                            java.nio.file.Files.delete(path)
+                            return java.nio.file.FileVisitResult.CONTINUE
+                        }
+                    }
+                )
+                check(!target.exists()) { "删除未完成，请刷新书架后重试" }
+            }
+        }
+
         synchronized(scanLock) {
             cachedKey = null
             cachedEntries = null
-            itemCache.remove(comic.id)
+            coverCache.clear()
         }
     }
 
-    private fun scanDemo(): ScannedComic? {
+    private fun scanDemo(force: Boolean): ScannedComic? {
         return AssetsComicSource(appContext).use { source ->
             if (source.pageCount == 0) {
                 null
             } else {
+                val cover = cachedOrDecodeCover("demo:stardust", "demo", force) {
+                    decodeCover(source)
+                }
                 ScannedComic(
                     comic = Comic(
                         id = "demo:stardust",
@@ -223,7 +502,7 @@ class ComicRepository(context: Context) {
                         location = "assets:demo",
                         pageCount = source.pageCount
                     ),
-                    cover = decodeCover(source)
+                    cover = cover
                 )
             }
         }

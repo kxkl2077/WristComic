@@ -1,21 +1,16 @@
 package com.wristcomic.ui.download
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
-import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.data.remote.DownloadState
 import com.wristcomic.data.remote.DownloadTask
@@ -24,6 +19,9 @@ import com.wristcomic.ui.components.PillButton
 import com.wristcomic.ui.components.ProgressTrack
 import com.wristcomic.ui.components.ScreenHeader
 import com.wristcomic.ui.components.SectionHeading
+import com.wristcomic.ui.components.StatusBadge
+import com.wristcomic.ui.components.WearPageScaffold
+import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 
@@ -38,29 +36,25 @@ fun DownloadsScreen(
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val active = tasks.filter { it.state != DownloadState.DONE }
     val completed = tasks.filter { it.state == DownloadState.DONE }
-    ScalingLazyColumn(
-        state = listState,
-        autoCentering = null,
-        modifier = Modifier.fillMaxSize().background(WristColors.Background),
-        contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 36.dp, bottom = 46.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+
+    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
         item {
             ScreenHeader(
-                title = "下载", subtitle = if (tasks.isEmpty()) "离线阅读，随时翻开" else "${completed.size} 已完成 · ${active.size} 个待完成",
+                title = "离线下载",
+                subtitle = if (tasks.isEmpty()) "支持在作品详情里多选批量缓存" else "${completed.size} 已完成 · ${active.size} 进行中",
                 onBack = onBack
             )
         }
         if (tasks.isEmpty()) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = WristColors.Surface)
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AppText("把喜欢的漫画带走", style = WristType.Label)
-                        AppText("在作品章节中点「缓存」，完成后即可离线阅读。", style = WristType.Body, color = WristColors.TextMuted)
-                    }
+                WristCard(radius = 22.dp, contentPadding = PaddingValues(14.dp)) {
+                    AppText("把喜欢的漫画带走", style = WristType.Label)
+                    Spacer(Modifier.height(4.dp))
+                    AppText(
+                        "在作品详情点「缓存」可勾选多话一次下载，完成后会自动合并到书架的同一本漫画里。",
+                        style = WristType.Caption,
+                        color = WristColors.TextMuted
+                    )
                 }
             }
         }
@@ -81,37 +75,41 @@ fun DownloadsScreen(
 
 @Composable
 private fun TaskCard(task: DownloadTask, onRetry: () -> Unit, onRemove: () -> Unit) {
-    val label = when (task.state) {
-        DownloadState.QUEUED -> "等待下载"
-        DownloadState.RUNNING -> "正在下载"
-        DownloadState.DONE -> "已离线保存"
-        DownloadState.FAILED -> "下载失败"
-    }
-    Card(
-        modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = WristColors.Surface)
-    ) {
-        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AppText(
-                label, style = WristType.Caption,
-                color = if (task.state == DownloadState.RUNNING || task.state == DownloadState.FAILED) WristColors.Amber else WristColors.TextMuted
-            )
-            AppText(task.chapterName, style = WristType.Label, maxLines = 2)
-            AppText(task.albumName, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
-            if (task.state == DownloadState.RUNNING && task.totalPages > 0) {
-                ProgressTrack(task.progress, Modifier.fillMaxWidth(), height = 4.dp)
-                AppText("${task.donePages} / ${task.totalPages} 页", style = WristType.Caption, color = WristColors.TextMuted)
+    WristCard(radius = 20.dp, contentPadding = PaddingValues(11.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            AppText(task.albumName, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1, modifier = Modifier.weight(1f))
+            when (task.state) {
+                DownloadState.QUEUED -> StatusBadge("排队中")
+                DownloadState.RUNNING -> StatusBadge("下载中")
+                DownloadState.DONE -> StatusBadge("已保存", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+                DownloadState.FAILED -> StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)
             }
-            if (task.state == DownloadState.FAILED) {
-                task.message?.let { AppText(it, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 3) }
+        }
+        Spacer(Modifier.height(4.dp))
+        AppText(task.chapterName, style = WristType.Label, maxLines = 2)
+        if (task.state == DownloadState.RUNNING && task.totalPages > 0) {
+            Spacer(Modifier.height(6.dp))
+            ProgressTrack(task.progress, Modifier.fillMaxWidth(), height = 3.dp)
+            Spacer(Modifier.height(3.dp))
+            AppText("${task.donePages} / ${task.totalPages} 页", style = WristType.Overline, color = WristColors.TextMuted)
+        }
+        if (task.state == DownloadState.FAILED) {
+            task.message?.let {
+                Spacer(Modifier.height(4.dp))
+                AppText(it, style = WristType.Caption, color = WristColors.Coral, maxLines = 3)
             }
-            if (task.state != DownloadState.RUNNING) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (task.state == DownloadState.FAILED) {
-                        PillButton("重试", onRetry, selected = true, modifier = Modifier.weight(1f))
-                    }
-                    PillButton("移除", onRemove, modifier = Modifier.weight(1f))
+        }
+        if (task.state != DownloadState.RUNNING) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (task.state == DownloadState.FAILED) {
+                    PillButton("重试", onRetry, selected = true, modifier = Modifier.weight(1f))
                 }
+                PillButton("移除", onRemove, modifier = Modifier.weight(1f))
             }
         }
     }
