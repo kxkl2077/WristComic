@@ -2,7 +2,7 @@
 
 专为 **Wear OS 3.0+ 圆形表盘** 打造的漫画阅读器：支持本地 CBZ / ZIP / 多章节图片文件夹离线阅读，同时直连拷贝漫画（`copy4000.com`）实现热门浏览、关键词搜索、在线阅读与批量缓存下载。
 
-> 当前版本：**`v1.0.0-alpha.1`** · 开发者：**[kxkl2077](https://github.com/kxkl2077/WristComic)** · 协议：**GPL-3.0**
+> 当前版本：**`v1.0.0`** · 开发者：**[kxkl2077](https://github.com/kxkl2077/WristComic)** · 协议：**GPL-3.0**
 
 ## 核心特性
 
@@ -53,7 +53,7 @@
 Release APK 建议通过 GitHub Releases 分发（仓库已通过 `.gitignore` 忽略 `dist/*.apk`）：
 
 ```bash
-adb install -r "wristcomic-1.0.0-alpha.1-release.apk"
+adb install -r "wristcomic-1.0.0-release.apk"
 ```
 
 如果桌面未立即显示图标，可通过命令启动：
