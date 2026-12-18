@@ -48,17 +48,6 @@
 ./gradlew :app:assembleRelease
 ```
 
-如需使用正式签名发版，可在项目根目录创建本地 `keystore.properties`（已被 `.gitignore` 忽略，请勿提交）：
-
-```properties
-storeFile=my-release-key.jks
-storePassword=你的密码
-keyAlias=你的别名
-keyPassword=你的密码
-```
-
-未提供 `keystore.properties` 时，Release 构建会自动回退到本机 debug 签名以便本地测试。
-
 ### 3. 安装
 
 Release APK 建议通过 GitHub Releases 分发（仓库已通过 `.gitignore` 忽略 `dist/*.apk`）：
