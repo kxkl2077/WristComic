@@ -39,6 +39,7 @@ import com.wristcomic.data.ComicKind
 import com.wristcomic.data.ComicSource
 import com.wristcomic.data.remote.DownloadState
 import com.wristcomic.data.remote.OnlineChapter
+import com.wristcomic.ui.about.AboutScreen
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.LoadingSpinner
 import com.wristcomic.ui.components.PillButton
@@ -67,6 +68,7 @@ private const val ROUTE_READER = "reader"
 private const val ROUTE_ONLINE_READER = "online"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_HELP = "help"
+private const val ROUTE_ABOUT = "about"
 
 @Composable
 fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
@@ -481,6 +483,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         comicCount = library.items.size,
                         apiBase = apiBase,
                         onBack = { navigateBack() },
+                        onOpenAbout = { open(ROUTE_ABOUT) },
                         onReadingModeChange = mainViewModel::setReadingMode,
                         onPageFitModeChange = mainViewModel::setPageFitMode,
                         onDirectionChange = mainViewModel::setDirection,
@@ -495,6 +498,10 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
 
                 ROUTE_HELP -> {
                     HelpScreen(storagePath = library.storagePath, onBack = { navigateBack() })
+                }
+
+                ROUTE_ABOUT -> {
+                    AboutScreen(onBack = { navigateBack() })
                 }
 
                 else -> {
@@ -514,6 +521,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         onOpenDownloads = { open(ROUTE_DOWNLOADS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },
                         onOpenHelp = { open(ROUTE_HELP) },
+                        onOpenAbout = { open(ROUTE_ABOUT) },
                         onDeleteComic = { comic -> mainViewModel.deleteComic(comic) }
                     )
                 }

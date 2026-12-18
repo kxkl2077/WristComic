@@ -11,35 +11,37 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Glacier Midnight OLED palette tuned for round Wear OS screens:
- * pure black canvas, cool midnight slate cards, soft glacier blue accent.
+ * Nordic Night OLED palette crafted for circular Wear OS screens:
+ * true black rim, subtle top-lit midnight glass surfaces, calm periwinkle blue accent.
  */
 object WristColors {
     val Background = Color(0xFF000000)
-    val Surface = Color(0xFF13161F)
-    val SurfaceHigh = Color(0xFF1D2230)
-    val CardBorder = Color(0x1BD6E4FF)
-    val Outline = Color(0xFF2A3142)
+    val AmbientGlow = Color(0xFF10192D)
+    val Surface = Color(0xFF121620)
+    val SurfaceHigh = Color(0xFF1C2231)
+    val CardBorder = Color(0x20DCE8FF)
+    val CardBorderSubtle = Color(0x12DCE8FF)
+    val Outline = Color(0xFF2B3447)
 
-    // Primary calm accent: Glacier Periwinkle Blue
-    val Accent = Color(0xFF8AB4FF)
-    val AccentDeep = Color(0xFF5D8BF4)
-    val AccentTint = Color(0xFF192742)
-    val AccentSoft = Color(0xFFB6D0FF)
+    // Primary calm accent: Periwinkle Glacier Blue
+    val Accent = Color(0xFF82B1FF)
+    val AccentDeep = Color(0xFF4F86F7)
+    val AccentTint = Color(0xFF16243F)
+    val AccentSoft = Color(0xFFBCD4FF)
 
     // Semantic tints
-    val Mint = Color(0xFF6EE7B7)
-    val MintTint = Color(0xFF112A23)
+    val Mint = Color(0xFF5EEAD4)
+    val MintTint = Color(0xFF0F2A28)
     val Coral = Color(0xFFFB7185)
-    val CoralTint = Color(0xFF2E151D)
+    val CoralTint = Color(0xFF2D141C)
 
     // Typography & overlays
-    val Text = Color(0xFFF1F5F9)
-    val TextSecondary = Color(0xFFA3B1C6)
-    val TextMuted = Color(0xFF6B788E)
-    val Scrim = Color(0xF005070C)
-    val HudSurface = Color(0xE611151F)
-    val Ink = Color(0xFF0A101D)
+    val Text = Color(0xFFF8FAFC)
+    val TextSecondary = Color(0xFFA6B4C8)
+    val TextMuted = Color(0xFF6B7A90)
+    val Scrim = Color(0xF204060A)
+    val HudSurface = Color(0xE810141F)
+    val Ink = Color(0xFF070D1A)
 }
 
 object WristType {
@@ -65,12 +67,12 @@ object WristType {
     val Label = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
-        lineHeight = 16.sp
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp
     )
     val Caption = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 10.5.sp,
+        fontSize = 10.sp,
         lineHeight = 14.sp
     )
     val Overline = TextStyle(
@@ -78,7 +80,7 @@ object WristType {
         fontWeight = FontWeight.Medium,
         fontSize = 9.sp,
         lineHeight = 12.sp,
-        letterSpacing = 0.3.sp
+        letterSpacing = 0.25.sp
     )
     val Mono = TextStyle(
         fontFamily = FontFamily.Monospace,

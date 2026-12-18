@@ -59,6 +59,7 @@ fun SettingsScreen(
     comicCount: Int,
     apiBase: String,
     onBack: () -> Unit,
+    onOpenAbout: () -> Unit,
     onReadingModeChange: (ReadingMode) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
@@ -198,15 +199,14 @@ fun SettingsScreen(
                 )
             }
         }
+        item { SectionHeading(title = "关于") }
         item {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                AppText("腕上漫画", style = WristType.Label)
-                AppText("v${BuildConfig.VERSION_NAME}", style = WristType.Overline, color = WristColors.TextMuted)
-            }
+            PillButton(
+                text = "关于腕上漫画 · v${BuildConfig.VERSION_NAME}",
+                onClick = onOpenAbout,
+                tinted = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

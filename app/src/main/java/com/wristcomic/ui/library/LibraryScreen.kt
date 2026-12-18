@@ -10,19 +10,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -35,6 +37,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -51,7 +55,6 @@ import com.wristcomic.ui.components.CircleDockAction
 import com.wristcomic.ui.components.LoadingSpinner
 import com.wristcomic.ui.components.PillButton
 import com.wristcomic.ui.components.ProgressTrack
-import com.wristcomic.ui.components.RoundIconButton
 import com.wristcomic.ui.components.ScreenHeader
 import com.wristcomic.ui.components.SectionHeading
 import com.wristcomic.ui.components.StatusBadge
@@ -72,6 +75,7 @@ fun LibraryScreen(
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
+    onOpenAbout: () -> Unit,
     onDeleteComic: suspend (Comic) -> String?
 ) {
     var managing by remember { mutableStateOf(false) }
@@ -152,41 +156,47 @@ fun LibraryScreen(
     }
 
     val featured = state.items.firstOrNull { it.hasStarted }
+    val gridRows = remember(state.items) { state.items.chunked(2) }
+    val heroScrim = remember {
+        Brush.verticalGradient(
+            0.0f to Color(0x38000000),
+            0.45f to Color(0xA80A0D16),
+            1.0f to Color(0xF50B0F1A)
+        )
+    }
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
-    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
+    WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
         item { ScreenHeader("书架") }
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                CircleDockAction(
-                    icon = Icons.Default.Search,
-                    label = "发现",
+                PillButton(
+                    text = "发现",
                     onClick = onOpenDiscover,
-                    primary = true
+                    modifier = Modifier.weight(1.1f),
+                    selected = true,
+                    icon = Icons.Default.Search
                 )
-                CircleDockAction(
-                    icon = Icons.AutoMirrored.Filled.List,
-                    label = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
+                PillButton(
+                    text = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
                     onClick = onOpenDownloads,
-                    badgeDot = activeDownloadCount > 0
-                )
-                CircleDockAction(
-                    icon = Icons.Default.Settings,
-                    label = "设置",
-                    onClick = onOpenSettings
+                    modifier = Modifier.weight(0.9f),
+                    tinted = activeDownloadCount > 0,
+                    icon = Icons.AutoMirrored.Filled.List
                 )
             }
         }
 
         if (featured != null && !managing) {
-            item(key = "continue:${featured.comic.id}") {
-                ContinueReadingCard(
+            item(key = "spotlight:${featured.comic.id}") {
+                SpotlightComicCard(
                     entry = featured,
+                    scrim = heroScrim,
                     onClick = { onOpenComic(featured.comic) }
                 )
             }
@@ -194,7 +204,7 @@ fun LibraryScreen(
 
         item {
             SectionHeading(
-                title = if (managing) "点选删除漫画" else "本地书架 · ${state.items.size}",
+                title = if (managing) "点选封面删除" else "全部漫画 · ${state.items.size}",
                 trailing = if (state.items.isNotEmpty()) (if (managing) "完成" else "管理") else "",
                 onTrailingClick = if (state.items.isNotEmpty()) ({ managing = !managing }) else null,
                 trailingHighlight = managing
@@ -221,17 +231,28 @@ fun LibraryScreen(
             }
         }
 
-        items(state.items.size, key = { state.items[it].comic.id }) { index ->
-            val entry = state.items[index]
-            LibraryRow(
-                entry = entry,
-                managing = managing,
-                onDelete = {
-                    deleteError = null
-                    pendingDelete = entry.comic
-                },
-                onClick = { onOpenComic(entry.comic) }
-            )
+        items(gridRows.size, key = { "row:" + gridRows[it].joinToString("|") { e -> e.comic.id } }) { rowIndex ->
+            val rowItems = gridRows[rowIndex]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (entry in rowItems) {
+                    CoverPosterTile(
+                        entry = entry,
+                        managing = managing,
+                        onDelete = {
+                            deleteError = null
+                            pendingDelete = entry.comic
+                        },
+                        onClick = { onOpenComic(entry.comic) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
 
         if (!state.isLoading && state.items.isEmpty()) {
@@ -242,9 +263,9 @@ fun LibraryScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        AppText("书架空空如也", style = WristType.Title)
+                        AppText("书架还是空的", style = WristType.Title)
                         AppText(
-                            "点上方「发现」找漫画，或导入本地文件。",
+                            "点上方「发现」找漫画，或通过 ADB 导入本地漫画。",
                             style = WristType.Caption,
                             color = WristColors.TextMuted,
                             textAlign = TextAlign.Center
@@ -256,151 +277,198 @@ fun LibraryScreen(
 
         item {
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PillButton("导入帮助", onOpenHelp, Modifier.weight(1f))
-                RoundIconButton(Icons.Default.Refresh, "刷新书架", onRefresh)
+                CircleDockAction(Icons.Default.Settings, "设置", onOpenSettings)
+                CircleDockAction(Icons.Default.Info, "关于", onOpenAbout)
+                CircleDockAction(Icons.Default.Refresh, "刷新", onRefresh)
             }
+        }
+
+        item {
+            PillButton("导入与手势帮助", onOpenHelp, Modifier.fillMaxWidth())
         }
     }
 }
 
 @Composable
-private fun ContinueReadingCard(
+private fun SpotlightComicCard(
     entry: ComicEntry,
+    scrim: Brush,
     onClick: () -> Unit
 ) {
     val shape = RoundedCornerShape(22.dp)
-    val coverShape = RoundedCornerShape(11.dp)
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
+            .height(116.dp)
             .clip(shape)
-            .background(WristColors.AccentTint)
-            .border(0.75.dp, WristColors.Accent.copy(alpha = 0.35f), shape)
+            .background(WristColors.Surface)
+            .border(0.75.dp, WristColors.CardBorder, shape)
             .clickable(onClick = onClick)
-            .padding(10.dp),
-        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
+        val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
+        if (cover != null) {
+            Image(
+                bitmap = cover,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
+            )
+        }
+        Box(Modifier.fillMaxSize().background(scrim))
+
+        Row(
             modifier = Modifier
-                .size(42.dp, 56.dp)
-                .clip(coverShape)
-                .background(WristColors.SurfaceHigh)
-                .border(0.5.dp, WristColors.CardBorder, coverShape),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .align(Alignment.TopCenter)
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
-            if (cover != null) {
-                Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.Accent)
+            StatusBadge(
+                text = "继续阅读",
+                containerColor = Color(0xCC111829),
+                contentColor = WristColors.AccentSoft
+            )
+            if (entry.comic.chapters.isNotEmpty()) {
+                StatusBadge(
+                    text = "${entry.comic.chapterCount} 话",
+                    containerColor = Color(0xB80E121C),
+                    contentColor = WristColors.Text
+                )
             }
         }
-        Spacer(Modifier.width(10.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                AppText("继续阅读", style = WristType.Overline, color = WristColors.AccentSoft)
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 11.dp, vertical = 9.dp)
+        ) {
+            AppText(entry.comic.title, style = WristType.Title, maxLines = 1)
+            Spacer(Modifier.height(2.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val sub = if (!entry.lastChapterTitle.isNullOrBlank()) {
+                    "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
+                } else {
+                    "第 ${entry.lastPage + 1} / ${entry.lastChapterPageCount} 页"
+                }
+                AppText(
+                    text = sub,
+                    modifier = Modifier.weight(1f),
+                    style = WristType.Overline,
+                    color = WristColors.TextSecondary,
+                    maxLines = 1
+                )
                 AppIcon(Icons.AutoMirrored.Filled.ArrowForward, WristColors.Accent, Modifier.size(13.dp))
             }
-            AppText(entry.comic.title, style = WristType.Label, maxLines = 1)
-            val sub = if (!entry.lastChapterTitle.isNullOrBlank()) {
-                "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
-            } else {
-                "第 ${entry.lastPage + 1} / ${entry.lastChapterPageCount} 页"
-            }
-            AppText(sub, style = WristType.Overline, color = WristColors.TextSecondary, maxLines = 1)
-            Spacer(Modifier.height(1.dp))
+            Spacer(Modifier.height(5.dp))
             ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 2.5.dp)
         }
     }
 }
 
 @Composable
-private fun LibraryRow(
+private fun CoverPosterTile(
     entry: ComicEntry,
     managing: Boolean,
     onDelete: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(22.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .border(
-                width = 0.75.dp,
-                color = if (managing) WristColors.Coral.copy(alpha = 0.35f) else WristColors.CardBorder,
-                shape = shape
-            )
-            .clickable(onClick = if (managing) onDelete else onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+    val coverShape = RoundedCornerShape(16.dp)
+    val tileScrim = remember {
+        Brush.verticalGradient(
+            0.55f to Color.Transparent,
+            1.0f to Color(0xE6080B12)
+        )
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = if (managing) onDelete else onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        if (!managing) {
-            val coverShape = RoundedCornerShape(10.dp)
-            Box(
-                modifier = Modifier
-                    .size(38.dp, 50.dp)
-                    .clip(coverShape)
-                    .background(WristColors.SurfaceHigh)
-                    .border(0.5.dp, WristColors.CardBorder, coverShape),
-                contentAlignment = Alignment.Center
-            ) {
-                val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
-                if (cover != null) {
-                    Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.Accent)
-                }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(0.75f)
+                .clip(coverShape)
+                .background(WristColors.Surface)
+                .border(
+                    width = if (managing) 1.dp else 0.75.dp,
+                    color = if (managing) WristColors.Coral.copy(alpha = 0.65f) else WristColors.CardBorder,
+                    shape = coverShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
+            if (cover != null) {
+                Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                AppText(entry.comic.title.take(1), style = WristType.Hero, color = WristColors.Accent)
             }
-            Spacer(Modifier.width(9.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            AppText(entry.comic.title, style = WristType.Label, maxLines = 2)
-            Spacer(Modifier.height(4.dp))
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (entry.comic.chapters.isNotEmpty()) {
-                    StatusBadge(text = "${entry.comic.chapterCount}话")
+            Box(Modifier.fillMaxSize().background(tileScrim))
+
+            if (managing) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(5.dp)
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(WristColors.Coral),
+                    contentAlignment = Alignment.Center
+                ) {
+                    AppIcon(Icons.Default.Delete, WristColors.Ink, Modifier.size(14.dp))
                 }
-                val meta = when {
-                    entry.hasStarted && !entry.lastChapterTitle.isNullOrBlank() ->
-                        "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
-                    entry.hasStarted ->
-                        "${entry.lastPage + 1}/${entry.lastChapterPageCount} 页"
-                    entry.comic.chapters.isNotEmpty() ->
-                        "未读"
-                    else ->
-                        "${entry.comic.pageCount} 页"
-                }
-                AppText(meta, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
+            } else if (entry.comic.chapters.isNotEmpty()) {
+                StatusBadge(
+                    text = "${entry.comic.chapterCount}话",
+                    containerColor = Color(0xCC0D1320),
+                    contentColor = WristColors.AccentSoft,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp)
+                )
             }
+
             if (entry.hasStarted) {
-                Spacer(Modifier.height(5.dp))
-                ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 2.dp)
+                ProgressTrack(
+                    progress = entry.progress,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .padding(horizontal = 6.dp, vertical = 6.dp),
+                    height = 2.5.dp
+                )
             }
         }
-        if (managing) {
-            Spacer(Modifier.width(6.dp))
-            RoundIconButton(
-                icon = Icons.Default.Delete,
-                contentDescription = "删除${entry.comic.title}",
-                onClick = onDelete,
-                size = 32.dp,
-                tint = WristColors.Coral,
-                containerColor = WristColors.CoralTint,
-                borderColor = WristColors.Coral.copy(alpha = 0.35f)
-            )
+
+        AppText(
+            text = entry.comic.title,
+            style = WristType.Caption,
+            color = WristColors.Text,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        val sub = when {
+            entry.hasStarted && !entry.lastChapterTitle.isNullOrBlank() ->
+                "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
+            entry.hasStarted ->
+                "${entry.lastPage + 1}/${entry.lastChapterPageCount} 页"
+            entry.comic.chapters.isNotEmpty() ->
+                "共 ${entry.comic.chapterCount} 话"
+            else ->
+                "${entry.comic.pageCount} 页"
         }
+        AppText(
+            text = sub,
+            style = WristType.Overline,
+            color = WristColors.TextMuted,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }

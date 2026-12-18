@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +29,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -67,6 +69,7 @@ fun DiscoverScreen(
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val keyboard = LocalSoftwareKeyboardController.current
+    val gridRows = remember(state.items) { state.items.chunked(2) }
 
     LaunchedEffect(Unit) {
         onInit()
@@ -75,7 +78,7 @@ fun DiscoverScreen(
     WearPageScaffold(
         modifier = Modifier.imePadding(),
         listState = listState,
-        itemSpacing = 7.dp
+        itemSpacing = 8.dp
     ) {
         item { ScreenHeader("发现", "拷贝漫画", onBack = onBack) }
         item {
@@ -149,9 +152,24 @@ fun DiscoverScreen(
                 SectionHeading(heading, "第 ${state.page} 页")
             }
         }
-        items(state.items.size, key = { state.items[it].id }) { index ->
-            val result = state.items[index]
-            ResultRow(result, loadCover) { onOpenItem(result) }
+        items(gridRows.size, key = { "drow:" + gridRows[it].joinToString("|") { item -> item.id } }) { rowIndex ->
+            val rowItems = gridRows[rowIndex]
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                for (item in rowItems) {
+                    DiscoverPosterTile(
+                        item = item,
+                        loadCover = loadCover,
+                        onClick = { onOpenItem(item) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (rowItems.size == 1) {
+                    Spacer(Modifier.weight(1f))
+                }
+            }
         }
         if (state.items.isNotEmpty() && !state.searching) {
             item {
@@ -196,47 +214,55 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun ResultRow(
+private fun DiscoverPosterTile(
     item: OnlineSearchItem,
     loadCover: suspend (String, Int) -> Bitmap?,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     var cover by remember(item.id, item.coverUrl) { mutableStateOf<Bitmap?>(null) }
-    LaunchedEffect(item.id, item.coverUrl) { cover = loadCover(item.coverUrl, 160) }
-    val shape = RoundedCornerShape(22.dp)
-    val coverShape = RoundedCornerShape(10.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
+    LaunchedEffect(item.id, item.coverUrl) { cover = loadCover(item.coverUrl, 180) }
+    val shape = RoundedCornerShape(16.dp)
+    val scrim = remember {
+        Brush.verticalGradient(0.55f to Color.Transparent, 1.0f to Color(0xE6080B12))
+    }
+
+    Column(
+        modifier = modifier
             .clip(shape)
-            .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(40.dp, 54.dp)
-                .clip(coverShape)
-                .background(WristColors.SurfaceHigh)
-                .border(0.5.dp, WristColors.CardBorder, coverShape),
+                .fillMaxWidth()
+                .aspectRatio(0.75f)
+                .clip(shape)
+                .background(WristColors.Surface)
+                .border(0.75.dp, WristColors.CardBorder, shape),
             contentAlignment = Alignment.Center
         ) {
             val image = remember(cover) { cover?.asImageBitmap() }
-            if (image != null) Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            else AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Title, color = WristColors.TextMuted)
+            if (image != null) {
+                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            } else {
+                AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Hero, color = WristColors.TextMuted)
+            }
+            Box(Modifier.fillMaxSize().background(scrim))
         }
-        Spacer(Modifier.width(9.dp))
-        Column(Modifier.weight(1f)) {
-            AppText(item.name, style = WristType.Label, maxLines = 2)
-            Spacer(Modifier.height(4.dp))
-            AppText(
-                item.author.ifBlank { "查看作品" },
-                style = WristType.Overline,
-                color = WristColors.TextMuted,
-                maxLines = 1
-            )
-        }
+        AppText(
+            text = item.name,
+            style = WristType.Caption,
+            color = WristColors.Text,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
+        AppText(
+            text = item.author.ifBlank { "查看详情" },
+            style = WristType.Overline,
+            color = WristColors.TextMuted,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 2.dp)
+        )
     }
 }

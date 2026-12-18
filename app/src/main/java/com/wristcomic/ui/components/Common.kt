@@ -36,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,10 +45,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
@@ -130,11 +134,11 @@ fun WatchTime(
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Round-watch-first Wear OS page container:
- * - Pure OLED black background
- * - Pinned top clock with smooth edge vignette so scrolling never collides with time
- * - ScalingLazyColumn with natural circular-bezel scaling and generous top/bottom safe chords
- * - Optional pinned bottom overlay (e.g. batch download CTA)
+ * Bespoke Wear OS round-screen page container:
+ * - True OLED black outer rim with a soft top ambient radial glow
+ * - Pinned centered watch clock + smooth top/bottom edge vignettes
+ * - Curved arc scroll indicator hugging the right circular rim
+ * - ScalingLazyColumn tuned for circular bezel curvature
  */
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -142,13 +146,13 @@ fun WearPageScaffold(
     modifier: Modifier = Modifier,
     listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     showClock: Boolean = true,
-    bottomPadding: Dp = 44.dp,
-    itemSpacing: Dp = 7.dp,
+    bottomPadding: Dp = 46.dp,
+    itemSpacing: Dp = 8.dp,
     bottomOverlay: (@Composable BoxScope.() -> Unit)? = null,
     content: ScalingLazyListScope.() -> Unit
 ) {
     val isRound = LocalConfiguration.current.isScreenRound
-    val sidePad = if (isRound) 15.dp else 10.dp
+    val sidePad = if (isRound) 16.dp else 10.dp
     val topPad = if (showClock) 26.dp else 18.dp
     val topFade = remember {
         Brush.verticalGradient(listOf(Color.Black, Color(0xCC000000), Color.Transparent))
@@ -157,18 +161,46 @@ fun WearPageScaffold(
         Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color.Black))
     }
 
+    val scrollFraction by remember(listState) {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            val visible = info.visibleItemsInfo
+            if (total <= 1 || visible.isEmpty() || total <= visible.size) {
+                -1f
+            } else {
+                val first = visible.first().index
+                val maxFirst = (total - visible.size).coerceAtLeast(1)
+                (first.toFloat() / maxFirst.toFloat()).coerceIn(0f, 1f)
+            }
+        }
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(WristColors.Background)
     ) {
+        // Subtle top ambient depth glow that fades completely into OLED black at the rim
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(WristColors.AmbientGlow.copy(alpha = 0.85f), Color.Transparent),
+                    center = Offset(size.width * 0.5f, size.height * 0.14f),
+                    radius = size.minDimension * 0.62f
+                ),
+                radius = size.minDimension * 0.62f,
+                center = Offset(size.width * 0.5f, size.height * 0.14f)
+            )
+        }
+
         ScalingLazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             autoCentering = null,
             scalingParams = ScalingLazyColumnDefaults.scalingParams(
-                edgeScale = 0.72f,
-                edgeAlpha = 0.5f,
+                edgeScale = 0.74f,
+                edgeAlpha = 0.55f,
                 minElementHeight = 0.2f,
                 maxElementHeight = 0.7f
             ),
@@ -194,7 +226,7 @@ fun WearPageScaffold(
             ) {
                 WatchTime(
                     modifier = Modifier.padding(top = 5.dp),
-                    color = WristColors.TextSecondary.copy(alpha = 0.85f)
+                    color = WristColors.TextSecondary.copy(alpha = 0.88f)
                 )
             }
         }
@@ -202,10 +234,42 @@ fun WearPageScaffold(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (bottomOverlay != null) 54.dp else 22.dp)
+                .height(if (bottomOverlay != null) 56.dp else 22.dp)
                 .align(Alignment.BottomCenter)
                 .background(bottomFade)
         )
+
+        // Curved right-rim arc scrollbar for round Wear OS displays
+        if (isRound && scrollFraction >= 0f) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val inset = 4.dp.toPx()
+                val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                val trackSweep = 48f
+                val trackStart = -trackSweep / 2f
+                val thumbSweep = 16f
+                val thumbStart = trackStart + (trackSweep - thumbSweep) * scrollFraction
+                val strokeWidth = 2.2.dp.toPx()
+
+                drawArc(
+                    color = WristColors.Outline.copy(alpha = 0.55f),
+                    startAngle = trackStart,
+                    sweepAngle = trackSweep,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+                drawArc(
+                    color = WristColors.Accent.copy(alpha = 0.9f),
+                    startAngle = thumbStart,
+                    sweepAngle = thumbSweep,
+                    useCenter = false,
+                    topLeft = Offset(inset, inset),
+                    size = arcSize,
+                    style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
+                )
+            }
+        }
 
         if (bottomOverlay != null) {
             bottomOverlay()
@@ -224,12 +288,15 @@ fun WristCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius)
+    val topLitBorder = remember(borderColor) {
+        Brush.verticalGradient(listOf(borderColor, borderColor.copy(alpha = borderColor.alpha * 0.35f)))
+    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(containerColor)
-            .border(0.75.dp, borderColor, shape)
+            .border(0.75.dp, topLitBorder, shape)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(contentPadding),
         content = content
@@ -301,10 +368,10 @@ fun PillButton(
             when {
                 danger && selected -> mod.background(WristColors.Coral)
                 danger -> mod.background(WristColors.CoralTint)
-                    .border(0.75.dp, WristColors.Coral.copy(alpha = 0.35f), shape)
+                    .border(0.75.dp, WristColors.Coral.copy(alpha = 0.38f), shape)
                 selected -> mod.background(accentGradient)
                 tinted -> mod.background(WristColors.AccentTint)
-                    .border(0.75.dp, WristColors.Accent.copy(alpha = 0.32f), shape)
+                    .border(0.75.dp, WristColors.Accent.copy(alpha = 0.35f), shape)
                 else -> mod.background(WristColors.SurfaceHigh)
                     .border(0.75.dp, WristColors.CardBorder, shape)
             }
@@ -366,7 +433,7 @@ fun RoundIconButton(
                     .padding(top = 6.dp, end = 6.dp)
                     .size(6.dp)
                     .clip(CircleShape)
-                    .background(WristColors.Accent)
+                    .background(WristColors.Mint)
             )
         }
     }
@@ -383,20 +450,20 @@ fun CircleDockAction(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = 2.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(38.dp)
+                .size(36.dp)
                 .clip(CircleShape)
                 .background(if (primary) WristColors.Accent else WristColors.SurfaceHigh)
                 .border(
                     width = 0.75.dp,
-                    color = if (primary) WristColors.AccentSoft.copy(alpha = 0.4f) else WristColors.CardBorder,
+                    color = if (primary) WristColors.AccentSoft.copy(alpha = 0.45f) else WristColors.CardBorder,
                     shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
@@ -404,13 +471,13 @@ fun CircleDockAction(
             AppIcon(
                 image = icon,
                 tint = if (primary) WristColors.Ink else WristColors.Text,
-                modifier = Modifier.size(18.dp)
+                modifier = Modifier.size(17.dp)
             )
             if (badgeDot) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 6.dp, end = 6.dp)
+                        .padding(top = 5.dp, end = 5.dp)
                         .size(6.dp)
                         .clip(CircleShape)
                         .background(WristColors.Mint)
@@ -469,7 +536,7 @@ fun LoadingSpinner(
             startAngle = angle,
             sweepAngle = 270f,
             useCenter = false,
-            style = androidx.compose.ui.graphics.drawscope.Stroke(
+            style = Stroke(
                 width = 2.5.dp.toPx(),
                 cap = StrokeCap.Round
             )
@@ -484,7 +551,7 @@ fun ScreenHeader(
     onBack: (() -> Unit)? = null
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (onBack != null) {
@@ -540,7 +607,7 @@ fun SectionHeading(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 3.dp),
+            .padding(horizontal = 4.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
