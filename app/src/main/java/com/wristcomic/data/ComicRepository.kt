@@ -105,7 +105,7 @@ class ComicRepository(context: Context) {
         if (!libraryPrefs.getBoolean("demo_removed", false)) {
             val demo = runCatching { scanDemo(force) }.getOrNull()
             if (demo != null) {
-                activeCoverKeys += "demo:stardust"
+                activeCoverKeys += "demo:cat_whale"
                 result += demo
             }
         }
@@ -571,13 +571,13 @@ class ComicRepository(context: Context) {
             if (source.pageCount == 0) {
                 null
             } else {
-                val cover = cachedOrDecodeCover("demo:stardust", "demo", force) {
+                val cover = cachedOrDecodeCover("demo:cat_whale", "demo", force) {
                     decodeCover(source)
                 }
                 ScannedComic(
                     comic = Comic(
-                        id = "demo:stardust",
-                        title = "星尘快递员",
+                        id = "demo:cat_whale",
+                        title = "极其猫与大肥鱼",
                         kind = ComicKind.DEMO,
                         location = "assets:demo",
                         pageCount = source.pageCount

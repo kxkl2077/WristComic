@@ -51,7 +51,7 @@
 Release APK 建议通过 GitHub Releases 分发（仓库已通过 `.gitignore` 忽略 `dist/*.apk`）：
 
 ```bash
-adb install -r "wristcomic-1.0.2-release.apk"
+adb install -r "wristcomic-1.0.3-release.apk"
 ```
 
 如果桌面未立即显示图标，可通过命令启动：
@@ -72,7 +72,7 @@ adb shell am start -n com.wristcomic/.MainActivity
 
 ```text
 Comics/
-├── 星尘快递员.cbz                 # 单本 CBZ / ZIP
+├── 极其猫与大肥鱼.cbz              # 单本 CBZ / ZIP
 ├── 短篇漫画/                      # 单话图片文件夹
 │   ├── 001.jpg
 │   └── 002.jpg
@@ -86,7 +86,7 @@ Comics/
 推送示例漫画：
 
 ```bash
-adb push "samples/星尘快递员.cbz" "/sdcard/Android/data/com.wristcomic/files/Comics/"
+adb push "samples/极其猫与大肥鱼.cbz" "/sdcard/Android/data/com.wristcomic/files/Comics/"
 ```
 
 推送完成后回到书架点击底部「刷新」即可识别。
@@ -104,7 +104,7 @@ adb push "samples/星尘快递员.cbz" "/sdcard/Android/data/com.wristcomic/file
 
 ## 示例漫画
 
-内置原创示例漫画《星尘快递员》8 页，安装后即可试读（由 `tools/generate_demo_pages.py` 生成）：
+内置原创搞笑彩色漫画 **《极其猫与大肥鱼》** 第 1 话「腕上抓包记」，共 7 页，安装后即可直接试读：
 
 ![示例漫画预览](docs/demo-pages.png)
 

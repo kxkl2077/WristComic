@@ -22,8 +22,8 @@ android {
         applicationId = "com.wristcomic"
         minSdk = 30
         targetSdk = 34
-        versionCode = 23
-        versionName = "1.0.2"
+        versionCode = 24
+        versionName = "1.0.3"
     }
 
     signingConfigs {

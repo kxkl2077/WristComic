@@ -155,9 +155,9 @@ def strip_kotlin(text: str) -> str:
 
 def check_assets_and_archives() -> None:
     demo = APP / "assets" / "demo"
-    pages = sorted(demo.glob("*.png")) if demo.exists() else []
-    if len(pages) != 8:
-        fail(f"Expected 8 demo pages, found {len(pages)} in {demo.relative_to(ROOT)}")
+    pages = sorted(list(demo.glob("*.jpg")) + list(demo.glob("*.png"))) if demo.exists() else []
+    if len(pages) != 7:
+        fail(f"Expected 7 demo pages, found {len(pages)} in {demo.relative_to(ROOT)}")
     for page in pages:
         try:
             from PIL import Image
@@ -168,9 +168,9 @@ def check_assets_and_archives() -> None:
         except Exception as exc:  # noqa: BLE001
             fail(f"Cannot inspect {page.name}: {exc}")
 
-    sample = ROOT / "samples" / "星尘快递员.cbz"
+    sample = ROOT / "samples" / "极其猫与大肥鱼.cbz"
     if not sample.exists():
-        fail("Missing samples/星尘快递员.cbz")
+        fail("Missing samples/极其猫与大肥鱼.cbz")
     else:
         try:
             with zipfile.ZipFile(sample) as archive:
@@ -179,8 +179,8 @@ def check_assets_and_archives() -> None:
                     for name in archive.namelist()
                     if name.lower().endswith((".png", ".jpg", ".jpeg", ".webp"))
                 ]
-                if len(images) != 8:
-                    fail(f"Sample CBZ contains {len(images)} images, expected 8")
+                if len(images) != 7:
+                    fail(f"Sample CBZ contains {len(images)} images, expected 7")
         except Exception as exc:  # noqa: BLE001
             fail(f"Sample CBZ is not a readable zip: {exc}")
 
