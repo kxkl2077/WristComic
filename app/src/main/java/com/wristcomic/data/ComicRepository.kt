@@ -113,6 +113,37 @@ class ComicRepository(context: Context) {
         for (file in files) {
             when {
                 file.isDirectory -> {
+                    val albumMeta = readAlbumMeta(File(file, "album.json"))
+                    val childChapters = scanChildChapters(file, albumMeta)
+                    val hasSeriesMarker = albumMeta != null || childChapters.isNotEmpty()
+
+                    if (hasSeriesMarker) {
+                        if (childChapters.isNotEmpty()) {
+                            val discoveredAlbumId = albumMeta?.first?.takeIf { it.isNotBlank() }
+                                ?: childChapters.firstOrNull { it.id.startsWith("chapter:") }
+                                    ?.id?.split(':')?.getOrNull(1)?.takeIf { it.isNotBlank() }
+                            val discoveredAlbumName = albumMeta?.second?.takeIf { it.isNotBlank() }
+                                ?: readFirstChildAlbumName(file)
+                            val seriesTitle = discoveredAlbumName ?: prettyTitle(file.name)
+                            val bucketKey = seriesKey(discoveredAlbumId, seriesTitle)
+                            val bucket = seriesBuckets.getOrPut(bucketKey) {
+                                SeriesBucket(
+                                    id = bucketKey,
+                                    title = seriesTitle,
+                                    albumId = discoveredAlbumId,
+                                    rootDir = file
+                                )
+                            }
+                            if (bucket.rootDir == null) bucket.rootDir = file
+                            if (bucket.albumId.isNullOrBlank() && !discoveredAlbumId.isNullOrBlank()) {
+                                bucket.albumId = discoveredAlbumId
+                            }
+                            bucket.chapters += childChapters
+                        }
+                        continue
+                    }
+
+                    // Flat chapter folder (standalone comic or legacy `album - chapter` download)
                     val directPages = countFolderPages(file)
                     if (directPages > 0) {
                         val meta = readChapterMeta(File(file, "meta.json"))
@@ -154,76 +185,6 @@ class ComicRepository(context: Context) {
                                 pageCount = directPages
                             )
                             ungroupedCandidates += file to chapter
-                        }
-                    } else {
-                        // Nested series folder: Comics/<SeriesName>/<ChapterFolder or Chapter.cbz>
-                        val albumMeta = readAlbumMeta(File(file, "album.json"))
-                        var discoveredAlbumId = albumMeta?.first?.takeIf { it.isNotBlank() }
-                        var discoveredAlbumName = albumMeta?.second?.takeIf { it.isNotBlank() }
-                        val childChapters = ArrayList<ComicChapter>()
-
-                        val children = file.listFiles().orEmpty()
-                            .sortedWith(Comparator { a, b -> naturalCompare(a.name, b.name) })
-
-                        for (child in children) {
-                            when {
-                                child.isDirectory -> {
-                                    val pages = countFolderPages(child)
-                                    if (pages > 0) {
-                                        val meta = readChapterMeta(File(child, "meta.json"))
-                                        if (discoveredAlbumId == null && !meta?.albumId.isNullOrBlank()) {
-                                            discoveredAlbumId = meta?.albumId
-                                        }
-                                        if (discoveredAlbumName == null && !meta?.albumName.isNullOrBlank()) {
-                                            discoveredAlbumName = meta?.albumName
-                                        }
-                                        val chTitle = meta?.chapterName?.takeIf { it.isNotBlank() }
-                                            ?: prettyTitle(child.name)
-                                        val chId = meta?.chapterId?.takeIf { it.isNotBlank() }
-                                            ?.let { "chapter:${discoveredAlbumId.orEmpty()}:$it" }
-                                            ?: "folder:${file.name}/${child.name}"
-                                        childChapters += ComicChapter(
-                                            id = chId,
-                                            title = chTitle,
-                                            kind = ComicKind.FOLDER,
-                                            location = child.absolutePath,
-                                            pageCount = pages,
-                                            sortOrder = meta?.sort ?: Int.MAX_VALUE
-                                        )
-                                    }
-                                }
-
-                                child.isFile && child.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS -> {
-                                    val pages = countArchivePages(child)
-                                    if (pages > 0) {
-                                        childChapters += ComicChapter(
-                                            id = "archive:${file.name}/${child.name}",
-                                            title = prettyTitle(child.name),
-                                            kind = ComicKind.ARCHIVE,
-                                            location = child.absolutePath,
-                                            pageCount = pages
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        if (childChapters.isNotEmpty()) {
-                            val seriesTitle = discoveredAlbumName ?: prettyTitle(file.name)
-                            val bucketKey = seriesKey(discoveredAlbumId, seriesTitle)
-                            val bucket = seriesBuckets.getOrPut(bucketKey) {
-                                SeriesBucket(
-                                    id = bucketKey,
-                                    title = seriesTitle,
-                                    albumId = discoveredAlbumId,
-                                    rootDir = file
-                                )
-                            }
-                            if (bucket.rootDir == null) bucket.rootDir = file
-                            if (bucket.albumId.isNullOrBlank() && !discoveredAlbumId.isNullOrBlank()) {
-                                bucket.albumId = discoveredAlbumId
-                            }
-                            bucket.chapters += childChapters
                         }
                     }
                 }
@@ -350,6 +311,61 @@ class ComicRepository(context: Context) {
     private fun seriesKey(albumId: String?, title: String): String {
         val cleanId = albumId?.trim()?.takeIf { it.isNotEmpty() }
         return if (cleanId != null) "series:copy:$cleanId" else "series:name:${title.lowercase(Locale.ROOT)}"
+    }
+
+    private fun scanChildChapters(
+        seriesDir: File,
+        albumMeta: Pair<String?, String?>?
+    ): List<ComicChapter> {
+        val childChapters = ArrayList<ComicChapter>()
+        val fallbackAlbumId = albumMeta?.first?.takeIf { it.isNotBlank() }.orEmpty()
+        val children = seriesDir.listFiles().orEmpty()
+            .sortedWith(Comparator { a, b -> naturalCompare(a.name, b.name) })
+
+        for (child in children) {
+            when {
+                child.isDirectory -> {
+                    val pages = countFolderPages(child)
+                    if (pages > 0) {
+                        val meta = readChapterMeta(File(child, "meta.json"))
+                        val effectiveAlbumId = meta?.albumId?.takeIf { it.isNotBlank() } ?: fallbackAlbumId
+                        val chTitle = meta?.chapterName?.takeIf { it.isNotBlank() }
+                            ?: prettyTitle(child.name)
+                        val chId = meta?.chapterId?.takeIf { it.isNotBlank() }
+                            ?.let { "chapter:$effectiveAlbumId:$it" }
+                            ?: "folder:${seriesDir.name}/${child.name}"
+                        childChapters += ComicChapter(
+                            id = chId,
+                            title = chTitle,
+                            kind = ComicKind.FOLDER,
+                            location = child.absolutePath,
+                            pageCount = pages,
+                            sortOrder = meta?.sort ?: Int.MAX_VALUE
+                        )
+                    }
+                }
+
+                child.isFile && child.extension.lowercase(Locale.ROOT) in ARCHIVE_EXTENSIONS -> {
+                    val pages = countArchivePages(child)
+                    if (pages > 0) {
+                        childChapters += ComicChapter(
+                            id = "archive:${seriesDir.name}/${child.name}",
+                            title = prettyTitle(child.name),
+                            kind = ComicKind.ARCHIVE,
+                            location = child.absolutePath,
+                            pageCount = pages
+                        )
+                    }
+                }
+            }
+        }
+        return childChapters
+    }
+
+    private fun readFirstChildAlbumName(seriesDir: File): String? {
+        return seriesDir.listFiles()
+            ?.firstOrNull { it.isDirectory && File(it, "meta.json").isFile }
+            ?.let { readChapterMeta(File(it, "meta.json"))?.albumName }
     }
 
     private fun countFolderPages(dir: File): Int = runCatching {
