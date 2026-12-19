@@ -54,6 +54,7 @@ import com.wristcomic.ui.components.WearPageScaffold
 import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
+import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -559,27 +560,11 @@ private fun BatchChapterChip(
             .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(
-            modifier = Modifier
-                .size(22.dp)
-                .clip(CircleShape)
-                .background(
-                    when {
-                        alreadyCached -> WristColors.MintTint
-                        checked -> WristColors.Accent
-                        else -> WristColors.SurfaceHigh
-                    }
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            if (checked || alreadyCached) {
-                AppIcon(
-                    image = Icons.Default.Check,
-                    tint = if (alreadyCached) WristColors.Mint else WristColors.OnAccent,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
-        }
+        MiuixCheckbox(
+            checked = checked || alreadyCached,
+            onCheckedChange = if (enabled) { _ -> onToggle() } else null,
+            enabled = enabled
+        )
         Spacer(Modifier.width(10.dp))
         AppText(
             text = chapter.name,

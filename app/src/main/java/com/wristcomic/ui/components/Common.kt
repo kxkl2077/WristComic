@@ -78,6 +78,11 @@ import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -92,7 +97,7 @@ fun AppText(
     maxLines: Int = Int.MAX_VALUE,
     textAlign: TextAlign = TextAlign.Start
 ) {
-    Text(
+    MiuixText(
         text = text,
         modifier = modifier,
         style = style.copy(color = color, textAlign = textAlign),
@@ -287,24 +292,23 @@ fun WearPageScaffold(
     }
 }
 
-/** Borderless HyperOS 3 squircle card. */
+/** Miuix SmoothRoundedCornerShape squircle card. */
 @Composable
 fun WristCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 24.dp,
-    containerColor: Color = WristColors.Surface,
+    radius: Dp = 22.dp,
+    containerColor: Color = MiuixTheme.colorScheme.surface,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(14.dp),
+    contentPadding: PaddingValues = PaddingValues(13.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(radius)
-    Column(
+    MiuixCard(
         modifier = modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(containerColor)
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it }
-            .padding(contentPadding),
+            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
+        cornerRadius = radius,
+        color = containerColor,
+        insideMargin = contentPadding,
         content = content
     )
 }
@@ -332,7 +336,7 @@ fun StatusBadge(
     }
 }
 
-/** Flat, solid HyperOS 3 stadium capsule button. */
+/** Miuix SmoothRoundedCornerShape flat button. */
 @Composable
 fun PillButton(
     text: String,
@@ -345,57 +349,41 @@ fun PillButton(
     animate: Boolean = true,
     danger: Boolean = false
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    val pressScale by animateFloatAsState(
-        targetValue = if (animate && pressed && enabled) 0.96f else 1f,
-        animationSpec = tween(durationMillis = 80),
-        label = "press"
-    )
-    val shape = RoundedCornerShape(50)
     val bgColor = when {
         danger && selected -> WristColors.Coral
         danger -> WristColors.CoralTint
-        selected -> WristColors.Accent
+        selected -> MiuixTheme.colorScheme.primary
         tinted -> WristColors.AccentTint
-        else -> WristColors.SurfaceHigh
+        else -> MiuixTheme.colorScheme.secondaryContainer
     }
     val contentColor = when {
         danger && selected -> Color.White
         danger -> WristColors.Coral
-        selected -> WristColors.OnAccent
+        selected -> MiuixTheme.colorScheme.onPrimary
         tinted -> WristColors.AccentSoft
-        else -> WristColors.Text
+        else -> MiuixTheme.colorScheme.onSecondaryContainer
     }
-    Row(
-        modifier = modifier
-            .heightIn(min = 42.dp)
-            .alpha(if (enabled) 1f else 0.38f)
-            .graphicsLayer {
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(shape)
-            .background(bgColor)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick
-            )
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+    MiuixButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        cornerRadius = 22.dp,
+        minWidth = 44.dp,
+        minHeight = 42.dp,
+        colors = MiuixButtonDefaults.buttonColors(
+            color = bgColor,
+            disabledColor = bgColor.copy(alpha = 0.38f)
+        ),
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
     ) {
         if (icon != null) {
             AppIcon(icon, contentColor, Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(5.dp))
         }
         AppText(
             text = text,
             style = WristType.Label,
-            color = contentColor,
+            color = if (enabled) contentColor else contentColor.copy(alpha = 0.45f),
             maxLines = 1
         )
     }

@@ -13,6 +13,8 @@ import com.wristcomic.data.ComicKind
 import com.wristcomic.data.ComicRepository
 import com.wristcomic.data.ComicSource
 import com.wristcomic.data.DownloadAwareComicSource
+import com.wristcomic.data.HistoryEntry
+import com.wristcomic.data.HistoryStore
 import com.wristcomic.data.PageCache
 import com.wristcomic.data.PageFitMode
 import com.wristcomic.data.ProgressStore
@@ -78,11 +80,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repository = ComicRepository(application)
     private val progress = ProgressStore(application)
+    private val historyStore = HistoryStore(application)
     private val settingsStore = SettingsStore(application)
     private val downloader = ChapterDownloader(repository.comicsDir)
 
     private val _library = MutableStateFlow(LibraryUiState(storagePath = repository.storagePath))
     val library: StateFlow<LibraryUiState> = _library.asStateFlow()
+
+    private val _history = MutableStateFlow(historyStore.load())
+    val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
 
     private val _settings = MutableStateFlow(settingsStore.load())
     val settings: StateFlow<ReaderSettings> = _settings.asStateFlow()
@@ -267,6 +273,59 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         progress.markOpened("online:$chapterId")
     }
 
+    fun recordLocalHistory(
+        comic: Comic,
+        chapter: ComicChapter?,
+        page: Int,
+        pageCount: Int
+    ) {
+        val entry = HistoryEntry(
+            key = "local:${comic.id}",
+            isOnline = false,
+            comicId = comic.id,
+            title = comic.title,
+            chapterId = chapter?.id.orEmpty(),
+            chapterTitle = chapter?.title.orEmpty(),
+            page = page.coerceAtLeast(0),
+            pageCount = pageCount.coerceAtLeast(0),
+            timestamp = System.currentTimeMillis()
+        )
+        _history.value = historyStore.record(entry)
+    }
+
+    fun recordOnlineHistory(
+        albumId: String,
+        albumName: String,
+        coverUrl: String,
+        chapterId: String,
+        chapterName: String,
+        page: Int,
+        pageCount: Int
+    ) {
+        if (albumId.isBlank()) return
+        val entry = HistoryEntry(
+            key = "online:$albumId",
+            isOnline = true,
+            comicId = albumId,
+            title = albumName.ifBlank { albumId },
+            chapterId = chapterId,
+            chapterTitle = chapterName,
+            page = page.coerceAtLeast(0),
+            pageCount = pageCount.coerceAtLeast(0),
+            coverUrl = coverUrl,
+            timestamp = System.currentTimeMillis()
+        )
+        _history.value = historyStore.record(entry)
+    }
+
+    fun removeHistory(key: String) {
+        _history.value = historyStore.remove(key)
+    }
+
+    fun clearHistory() {
+        _history.value = historyStore.clearAll()
+    }
+
     suspend fun deleteChapter(comic: Comic, chapter: ComicChapter): String? {
         return try {
             repository.deleteChapter(comic, chapter)
@@ -294,6 +353,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 comic.chapters.forEach { add(it.location) }
             }
             _downloads.update { tasks -> tasks.filterNot { it.folderPath in deletedPaths } }
+            _history.value = historyStore.remove("local:${comic.id}")
             _library.update { state -> state.copy(items = state.items.filterNot { it.comic.id == comic.id }) }
             null
         } catch (cancelled: CancellationException) {

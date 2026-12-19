@@ -48,6 +48,7 @@ import com.wristcomic.ui.detail.AlbumScreen
 import com.wristcomic.ui.discover.DiscoverScreen
 import com.wristcomic.ui.download.DownloadsScreen
 import com.wristcomic.ui.help.HelpScreen
+import com.wristcomic.ui.history.HistoryScreen
 import com.wristcomic.ui.library.LibraryScreen
 import com.wristcomic.ui.reader.ChapterItem
 import com.wristcomic.ui.reader.ChapterNavigation
@@ -70,6 +71,7 @@ private const val ROUTE_ONLINE_READER = "online"
 private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_HELP = "help"
 private const val ROUTE_ABOUT = "about"
+private const val ROUTE_HISTORY = "history"
 
 @Composable
 fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
@@ -78,6 +80,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val apiBase by mainViewModel.apiBase.collectAsStateWithLifecycle()
     val online by mainViewModel.online.collectAsStateWithLifecycle()
     val downloads by mainViewModel.downloads.collectAsStateWithLifecycle()
+    val history by mainViewModel.history.collectAsStateWithLifecycle()
 
     var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
     var readerId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -87,6 +90,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     var onlineSource by remember { mutableStateOf<ComicSource?>(null) }
     var onlineAlbumId by remember { mutableStateOf("") }
     var onlineAlbumName by remember { mutableStateOf("") }
+    var onlineAlbumCover by remember { mutableStateOf("") }
     var onlineChapters by remember { mutableStateOf<List<OnlineChapter>>(emptyList()) }
     var onlineChapterIndex by remember { mutableIntStateOf(-1) }
     var onlineChapterId by remember { mutableStateOf("") }
@@ -106,6 +110,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     fun openOnlineChapter(
         albumId: String,
         albumName: String,
+        coverUrl: String,
         chapters: List<OnlineChapter>,
         index: Int,
         pushRoute: Boolean
@@ -116,6 +121,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
         onlineSource = null
         onlineAlbumId = albumId
         onlineAlbumName = albumName
+        onlineAlbumCover = coverUrl
         onlineChapters = chapters
         onlineChapterIndex = index
         onlineChapterId = chapter.chapterId
@@ -133,6 +139,15 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
             } else {
                 onlineSource = source
                 mainViewModel.saveOnlineAlbumChapter(albumId, chapter.chapterId)
+                mainViewModel.recordOnlineHistory(
+                    albumId = albumId,
+                    albumName = albumName,
+                    coverUrl = coverUrl,
+                    chapterId = chapter.chapterId,
+                    chapterName = chapter.name,
+                    page = mainViewModel.lastPage("online:${chapter.chapterId}"),
+                    pageCount = source.pageCount
+                )
             }
         }
     }
@@ -227,6 +242,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 openOnlineChapter(
                                     albumId = album.id,
                                     albumName = album.name,
+                                    coverUrl = album.coverUrl,
                                     chapters = list,
                                     index = idx,
                                     pushRoute = true
@@ -269,6 +285,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     openOnlineChapter(
                                         albumId = onlineAlbumId,
                                         albumName = onlineAlbumName,
+                                        coverUrl = onlineAlbumCover,
                                         chapters = onlineChapters,
                                         index = onlineChapterIndex,
                                         pushRoute = false
@@ -301,6 +318,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     openOnlineChapter(
                                         albumId = onlineAlbumId,
                                         albumName = onlineAlbumName,
+                                        coverUrl = onlineAlbumCover,
                                         chapters = onlineChapters,
                                         index = onlineChapterIndex - 1,
                                         pushRoute = false
@@ -314,6 +332,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     openOnlineChapter(
                                         albumId = onlineAlbumId,
                                         albumName = onlineAlbumName,
+                                        coverUrl = onlineAlbumCover,
                                         chapters = onlineChapters,
                                         index = onlineChapterIndex + 1,
                                         pushRoute = false
@@ -328,6 +347,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                         openOnlineChapter(
                                             albumId = onlineAlbumId,
                                             albumName = onlineAlbumName,
+                                            coverUrl = onlineAlbumCover,
                                             chapters = onlineChapters,
                                             index = targetIdx,
                                             pushRoute = false
@@ -355,7 +375,18 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 onDirectionChange = mainViewModel::setDirection,
                                 onPageFitModeChange = mainViewModel::setPageFitMode,
                                 onReaderBackgroundChange = mainViewModel::setReaderBackground,
-                                onPageChanged = { page -> mainViewModel.savePage("online:$onlineChapterId", page) },
+                                onPageChanged = { page ->
+                                    mainViewModel.savePage("online:$onlineChapterId", page)
+                                    mainViewModel.recordOnlineHistory(
+                                        albumId = onlineAlbumId,
+                                        albumName = onlineAlbumName,
+                                        coverUrl = onlineAlbumCover,
+                                        chapterId = onlineChapterId,
+                                        chapterName = onlineChapterName,
+                                        page = page,
+                                        pageCount = source.pageCount
+                                    )
+                                },
                                 onBack = { navigateBack() }
                             )
                         }
@@ -403,6 +434,14 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             }
                             localSource = opened
                             localLoading = false
+                            if (opened != null && opened.pageCount > 0) {
+                                mainViewModel.recordLocalHistory(
+                                    comic = comic,
+                                    chapter = activeChapter,
+                                    page = mainViewModel.lastPage(activeSourceKey),
+                                    pageCount = opened.pageCount
+                                )
+                            }
                         }
 
                         DisposableEffect(activeSourceKey) {
@@ -478,7 +517,15 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     onDirectionChange = mainViewModel::setDirection,
                                     onPageFitModeChange = mainViewModel::setPageFitMode,
                                     onReaderBackgroundChange = mainViewModel::setReaderBackground,
-                                    onPageChanged = { page -> mainViewModel.savePage(activeSourceKey, page) },
+                                    onPageChanged = { page ->
+                                        mainViewModel.savePage(activeSourceKey, page)
+                                        mainViewModel.recordLocalHistory(
+                                            comic = comic,
+                                            chapter = activeChapter,
+                                            page = page,
+                                            pageCount = source.pageCount
+                                        )
+                                    },
                                     onBack = { navigateBack() }
                                 )
                             }
@@ -517,6 +564,33 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     AboutScreen(onBack = { navigateBack() })
                 }
 
+                ROUTE_HISTORY -> {
+                    val localCoverMap = remember(library.items) {
+                        library.items.associate { it.comic.id to it.cover }
+                    }
+                    HistoryScreen(
+                        items = history,
+                        localCovers = localCoverMap,
+                        onOpenEntry = { entry ->
+                            if (entry.isOnline) {
+                                mainViewModel.openAlbum(entry.comicId)
+                                open(ROUTE_ALBUM)
+                            } else {
+                                val targetComic = mainViewModel.comic(entry.comicId)
+                                if (targetComic != null) {
+                                    mainViewModel.markOpened(targetComic.id)
+                                    readerId = targetComic.id
+                                    open(ROUTE_READER)
+                                }
+                            }
+                        },
+                        onRemoveEntry = mainViewModel::removeHistory,
+                        onClearAll = mainViewModel::clearHistory,
+                        onBack = { navigateBack() },
+                        loadRemoteCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
+                    )
+                }
+
                 else -> {
                     val activeDownloadCount = downloads.count {
                         it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING
@@ -531,6 +605,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         },
                         onRefresh = { mainViewModel.refresh() },
                         onOpenDiscover = { open(ROUTE_DISCOVER) },
+                        onOpenHistory = { open(ROUTE_HISTORY) },
                         onOpenDownloads = { open(ROUTE_DOWNLOADS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },
                         onOpenHelp = { open(ROUTE_HELP) },

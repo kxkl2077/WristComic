@@ -2,7 +2,7 @@ package com.wristcomic.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,9 +13,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.wristcomic.data.AccentTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.darkColorScheme as miuixDarkColorScheme
 
 /**
- * HyperOS 3 Wearable visual tokens:
+ * Miuix-powered HyperOS 3 Wearable visual tokens:
  * pure OLED black canvas, borderless neutral graphite cards (#1C1C1E / #2C2C2E),
  * flat high-contrast Xiaomi System Blue (#0D84FF), and legible watch-scale typography.
  */
@@ -127,33 +129,52 @@ fun WristComicTheme(
     content: @Composable () -> Unit
 ) {
     WristColors.applyAccent(accentTheme)
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = WristColors.Accent,
-            onPrimary = WristColors.OnAccent,
-            primaryContainer = WristColors.AccentTint,
-            onPrimaryContainer = WristColors.AccentSoft,
-            secondary = WristColors.Mint,
-            onSecondary = WristColors.Ink,
-            secondaryContainer = WristColors.SurfaceHigh,
-            onSecondaryContainer = WristColors.Text,
-            background = WristColors.Background,
-            onBackground = WristColors.Text,
-            surface = WristColors.Surface,
-            onSurface = WristColors.Text,
-            surfaceVariant = WristColors.SurfaceHigh,
-            onSurfaceVariant = WristColors.TextMuted,
-            outline = WristColors.Outline,
-            error = WristColors.Coral
-        ),
-        typography = Typography(
-            headlineSmall = WristType.Hero,
-            titleMedium = WristType.Title,
-            bodyMedium = WristType.Body,
-            bodySmall = WristType.Caption,
-            labelLarge = WristType.Label,
-            labelSmall = WristType.Overline
-        ),
-        content = content
+    val miuixColors = miuixDarkColorScheme(
+        primary = WristColors.Accent,
+        onPrimary = WristColors.OnAccent,
+        primaryVariant = WristColors.AccentSoft,
+        background = WristColors.Background,
+        surface = WristColors.Surface,
+        surfaceContainer = WristColors.Surface,
+        surfaceContainerHigh = WristColors.SurfaceHigh,
+        secondaryContainer = WristColors.SurfaceHigh,
+        onSecondaryContainer = WristColors.Text,
+        onBackground = WristColors.Text,
+        onBackgroundVariant = WristColors.TextMuted,
+        onSurface = WristColors.Text,
+        onSurfaceVariantSummary = WristColors.TextMuted,
+        dividerLine = WristColors.Divider
     )
+
+    MiuixTheme(colors = miuixColors) {
+        MaterialTheme(
+            colorScheme = m3DarkColorScheme(
+                primary = WristColors.Accent,
+                onPrimary = WristColors.OnAccent,
+                primaryContainer = WristColors.AccentTint,
+                onPrimaryContainer = WristColors.AccentSoft,
+                secondary = WristColors.Mint,
+                onSecondary = WristColors.Ink,
+                secondaryContainer = WristColors.SurfaceHigh,
+                onSecondaryContainer = WristColors.Text,
+                background = WristColors.Background,
+                onBackground = WristColors.Text,
+                surface = WristColors.Surface,
+                onSurface = WristColors.Text,
+                surfaceVariant = WristColors.SurfaceHigh,
+                onSurfaceVariant = WristColors.TextMuted,
+                outline = WristColors.Outline,
+                error = WristColors.Coral
+            ),
+            typography = Typography(
+                headlineSmall = WristType.Hero,
+                titleMedium = WristType.Title,
+                bodyMedium = WristType.Body,
+                bodySmall = WristType.Caption,
+                labelLarge = WristType.Label,
+                labelSmall = WristType.Overline
+            ),
+            content = content
+        )
+    }
 }

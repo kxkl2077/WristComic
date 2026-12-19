@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
@@ -62,6 +64,7 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -71,6 +74,7 @@ fun LibraryScreen(
     onOpenComic: (Comic) -> Unit,
     onRefresh: () -> Unit,
     onOpenDiscover: () -> Unit,
+    onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenHelp: () -> Unit,
@@ -187,22 +191,21 @@ fun LibraryScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PillButton(
                     text = "发现",
                     onClick = onOpenDiscover,
-                    modifier = Modifier.weight(1.1f),
+                    modifier = Modifier.weight(1.05f),
                     selected = true,
                     icon = Icons.Default.Search
                 )
                 PillButton(
-                    text = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
-                    onClick = onOpenDownloads,
-                    modifier = Modifier.weight(0.9f),
-                    tinted = activeDownloadCount > 0,
-                    icon = Icons.AutoMirrored.Filled.List
+                    text = "历史",
+                    onClick = onOpenHistory,
+                    modifier = Modifier.weight(0.95f),
+                    icon = Icons.Default.DateRange
                 )
             }
         }
@@ -284,6 +287,12 @@ fun LibraryScreen(
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                CircleDockAction(
+                    icon = Icons.AutoMirrored.Filled.List,
+                    label = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
+                    onClick = onOpenDownloads,
+                    badgeDot = activeDownloadCount > 0
+                )
                 CircleDockAction(Icons.Default.Settings, "设置", onOpenSettings)
                 CircleDockAction(Icons.Default.Info, "关于", onOpenAbout)
                 CircleDockAction(Icons.Default.Refresh, "刷新", onRefresh)
@@ -301,17 +310,18 @@ private fun ContinueReadingCard(
     entry: ComicEntry,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(26.dp)
     val coverShape = RoundedCornerShape(12.dp)
-    Row(
+    MiuixCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick),
+        cornerRadius = 22.dp,
+        insideMargin = PaddingValues(12.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Box(
             modifier = Modifier
                 .size(46.dp, 62.dp)
@@ -346,6 +356,7 @@ private fun ContinueReadingCard(
             Spacer(Modifier.height(2.dp))
             ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 3.dp)
         }
+        }
     }
 }
 
@@ -356,17 +367,18 @@ private fun HyperLibraryRow(
     onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(26.dp)
     val coverShape = RoundedCornerShape(11.dp)
-    Row(
+    MiuixCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(onClick = if (managing) onDelete else onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = if (managing) onDelete else onClick),
+        cornerRadius = 22.dp,
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
         Box(
             modifier = Modifier
                 .size(42.dp, 56.dp)
@@ -418,6 +430,7 @@ private fun HyperLibraryRow(
             ) {
                 AppIcon(Icons.Default.Delete, Color.White, Modifier.size(17.dp))
             }
+        }
         }
     }
 }

@@ -1,10 +1,8 @@
 package com.wristcomic.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,11 +10,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -24,14 +19,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
@@ -54,6 +44,9 @@ import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.extra.SuperArrow
+import top.yukonga.miuix.kmp.extra.SuperSwitch
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -98,7 +91,7 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "外观") }
         item {
-            WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+            WristCard(radius = 22.dp, contentPadding = PaddingValues(12.dp)) {
                 AppText("强调色", style = WristType.Label)
                 Spacer(Modifier.height(8.dp))
                 Row(
@@ -135,44 +128,48 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "阅读") }
         item {
-            ToggleRow(
+            MiuixToggleCard(
                 title = "长条连读",
-                subtitle = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
+                summary = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
                 checked = settings.readingMode == ReadingMode.CONTINUOUS,
                 onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
             )
         }
         item {
-            ToggleRow(
+            MiuixToggleCard(
                 title = "单页撑满宽度",
-                subtitle = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
+                summary = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
                 checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
                 onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
             )
         }
         item {
-            ToggleRow(
+            MiuixToggleCard(
                 title = "从右向左翻页",
-                subtitle = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
+                summary = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
                 checked = settings.direction == ReadingDirection.RTL,
                 onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
             )
         }
-        item { ToggleRow("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, onKeepScreenOnChange) }
-        item { ToggleRow("操作提示", "显示阅读手势提示", settings.showHints, onShowHintsChange) }
-        item { ToggleRow("过渡动画", "页面与按钮动效", settings.animations, onAnimationsChange) }
+        item { MiuixToggleCard("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, onKeepScreenOnChange) }
+        item { MiuixToggleCard("操作提示", "显示阅读手势提示", settings.showHints, onShowHintsChange) }
+        item { MiuixToggleCard("过渡动画", "页面与按钮动效", settings.animations, onAnimationsChange) }
 
         item { SectionHeading(title = "在线源与存储") }
         item {
-            ExpandRow(
-                title = "拷贝漫画",
-                subtitle = apiBase.removePrefix("https://").removePrefix("http://"),
-                expanded = connectionExpanded
-            ) { connectionExpanded = !connectionExpanded }
+            MiuixCard(cornerRadius = 22.dp) {
+                SuperArrow(
+                    title = "拷贝漫画",
+                    summary = apiBase.removePrefix("https://").removePrefix("http://"),
+                    rightText = if (connectionExpanded) "收起" else "展开",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = { connectionExpanded = !connectionExpanded }
+                )
+            }
         }
         if (connectionExpanded) {
             item {
-                WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+                WristCard(radius = 22.dp, contentPadding = PaddingValues(13.dp)) {
                     AppText("接口地址", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(
@@ -244,11 +241,19 @@ fun SettingsScreen(
         }
 
         item {
-            ExpandRow("本地存储", "$comicCount 本漫画", storageExpanded) { storageExpanded = !storageExpanded }
+            MiuixCard(cornerRadius = 22.dp) {
+                SuperArrow(
+                    title = "本地存储",
+                    summary = "$comicCount 本漫画",
+                    rightText = if (storageExpanded) "收起" else "展开",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = { storageExpanded = !storageExpanded }
+                )
+            }
         }
         if (storageExpanded) {
             item {
-                WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+                WristCard(radius = 22.dp, contentPadding = PaddingValues(13.dp)) {
                     AppText("漫画目录", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(storagePath, style = WristType.Mono.copy(fontSize = 11.sp), color = WristColors.TextMuted, maxLines = 4)
@@ -258,7 +263,7 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "数据") }
         item {
-            WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+            WristCard(radius = 22.dp, contentPadding = PaddingValues(13.dp)) {
                 AppText("清除阅读进度", style = WristType.Label)
                 Spacer(Modifier.height(3.dp))
                 AppText("仅清除进度记录，漫画文件会保留。", style = WristType.Caption, color = WristColors.TextMuted)
@@ -280,34 +285,33 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "关于") }
         item {
-            PillButton(
-                text = "关于腕上漫画 · v${BuildConfig.VERSION_NAME}",
-                onClick = onOpenAbout,
-                modifier = Modifier.fillMaxWidth()
-            )
+            MiuixCard(cornerRadius = 22.dp) {
+                SuperArrow(
+                    title = "关于腕上漫画",
+                    rightText = "v${BuildConfig.VERSION_NAME}",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = onOpenAbout
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun ExpandRow(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AppText(title, style = WristType.Label)
-            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
-        }
-        Spacer(Modifier.width(8.dp))
-        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.AccentSoft)
+private fun MiuixToggleCard(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit
+) {
+    MiuixCard(cornerRadius = 22.dp) {
+        SuperSwitch(
+            title = title,
+            summary = summary,
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+        )
     }
 }
 
@@ -333,38 +337,4 @@ private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder:
             }
         }
     )
-}
-
-@Composable
-private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(role = Role.Switch) { onCheckedChange(!checked) }
-            .semantics { stateDescription = if (checked) "已开启" else "已关闭" }
-            .heightIn(min = 60.dp)
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AppText(title, style = WristType.Label, maxLines = 2)
-            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 2)
-        }
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.White,
-                checkedTrackColor = WristColors.Accent,
-                uncheckedThumbColor = Color(0xFFD1D1D6),
-                uncheckedTrackColor = WristColors.Outline,
-                uncheckedBorderColor = Color.Transparent,
-                checkedBorderColor = Color.Transparent
-            )
-        )
-    }
 }

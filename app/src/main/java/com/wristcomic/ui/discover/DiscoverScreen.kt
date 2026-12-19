@@ -7,6 +7,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -48,6 +49,7 @@ import com.wristcomic.ui.components.WearPageScaffold
 import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -202,41 +204,43 @@ private fun HyperDiscoverRow(
 ) {
     var cover by remember(item.id, item.coverUrl) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.id, item.coverUrl) { cover = loadCover(item.coverUrl, 180) }
-    val shape = RoundedCornerShape(26.dp)
     val coverShape = RoundedCornerShape(11.dp)
 
-    Row(
+    MiuixCard(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .clickable(onClick = onClick),
+        cornerRadius = 22.dp,
+        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(44.dp, 60.dp)
-                .clip(coverShape)
-                .background(WristColors.SurfaceHigh),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            val image = remember(cover) { cover?.asImageBitmap() }
-            if (image != null) {
-                Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Title, color = WristColors.TextMuted)
+            Box(
+                modifier = Modifier
+                    .size(44.dp, 60.dp)
+                    .clip(coverShape)
+                    .background(WristColors.SurfaceHigh),
+                contentAlignment = Alignment.Center
+            ) {
+                val image = remember(cover) { cover?.asImageBitmap() }
+                if (image != null) {
+                    Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Title, color = WristColors.TextMuted)
+                }
             }
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AppText(item.name, style = WristType.Label, maxLines = 2)
-            AppText(
-                text = item.author.ifBlank { "查看详情" },
-                style = WristType.Caption,
-                color = WristColors.TextMuted,
-                maxLines = 1
-            )
+            Spacer(Modifier.width(11.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                AppText(item.name, style = WristType.Label, maxLines = 2)
+                AppText(
+                    text = item.author.ifBlank { "查看详情" },
+                    style = WristType.Caption,
+                    color = WristColors.TextMuted,
+                    maxLines = 1
+                )
+            }
         }
     }
 }
