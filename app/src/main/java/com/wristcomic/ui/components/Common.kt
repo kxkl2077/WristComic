@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.scrollBy
@@ -133,7 +132,7 @@ fun WatchTime(
     AppText(
         text = now.format(TIME_FORMAT),
         modifier = modifier,
-        style = WristType.Overline,
+        style = WristType.Caption,
         color = color,
         maxLines = 1
     )
@@ -142,11 +141,11 @@ fun WatchTime(
 private val TIME_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /**
- * Bespoke Wear OS round-screen page container:
- * - True OLED black outer rim with a soft top ambient radial glow
- * - Pinned centered watch clock + smooth top/bottom edge vignettes
- * - Curved arc scroll indicator hugging the right circular rim
- * - ScalingLazyColumn tuned for circular bezel curvature
+ * HyperOS 3 Watch page scaffold:
+ * - Pure pitch-black OLED background (no artificial glows or borders)
+ * - Centered top system time with smooth black fade
+ * - Neutral white/gray curved arc scrollbar hugging the circular rim
+ * - Rotary crown scrolling enabled on all lists
  */
 @OptIn(ExperimentalWearFoundationApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -155,21 +154,21 @@ fun WearPageScaffold(
     listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     showClock: Boolean = true,
     requestRotaryFocus: Boolean = true,
-    bottomPadding: Dp = 46.dp,
+    bottomPadding: Dp = 48.dp,
     itemSpacing: Dp = 8.dp,
     bottomOverlay: (@Composable BoxScope.() -> Unit)? = null,
     content: ScalingLazyListScope.() -> Unit
 ) {
     val isRound = LocalConfiguration.current.isScreenRound
     val sidePad = if (isRound) 16.dp else 10.dp
-    val topPad = if (showClock) 26.dp else 18.dp
+    val topPad = if (showClock) 30.dp else 18.dp
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val topFade = remember {
-        Brush.verticalGradient(listOf(Color.Black, Color(0xCC000000), Color.Transparent))
+        Brush.verticalGradient(listOf(Color.Black, Color(0xD9000000), Color.Transparent))
     }
     val bottomFade = remember {
-        Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC000000), Color.Black))
+        Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color.Black))
     }
 
     LaunchedEffect(requestRotaryFocus) {
@@ -193,41 +192,24 @@ fun WearPageScaffold(
         }
     }
 
-    val ambientGlow = WristColors.AmbientGlow
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(WristColors.Background)
     ) {
-        // Subtle top ambient depth glow that fades completely into OLED black at the rim
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(ambientGlow.copy(alpha = 0.85f), Color.Transparent),
-                    center = Offset(size.width * 0.5f, size.height * 0.14f),
-                    radius = size.minDimension * 0.62f
-                ),
-                radius = size.minDimension * 0.62f,
-                center = Offset(size.width * 0.5f, size.height * 0.14f)
-            )
-        }
-
         ScalingLazyColumn(
             state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .onRotaryScrollEvent { event ->
-                    scope.launch {
-                        listState.scrollBy(event.verticalScrollPixels)
-                    }
+                    scope.launch { listState.scrollBy(event.verticalScrollPixels) }
                     true
                 }
                 .focusRequester(focusRequester)
                 .focusable(),
             autoCentering = null,
             scalingParams = ScalingLazyColumnDefaults.scalingParams(
-                edgeScale = 0.74f,
+                edgeScale = 0.76f,
                 edgeAlpha = 0.55f,
                 minElementHeight = 0.2f,
                 maxElementHeight = 0.7f
@@ -247,14 +229,14 @@ fun WearPageScaffold(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(26.dp)
+                    .height(28.dp)
                     .align(Alignment.TopCenter)
                     .background(topFade),
                 contentAlignment = Alignment.TopCenter
             ) {
                 WatchTime(
                     modifier = Modifier.padding(top = 5.dp),
-                    color = WristColors.TextSecondary.copy(alpha = 0.88f)
+                    color = WristColors.TextSecondary
                 )
             }
         }
@@ -262,24 +244,24 @@ fun WearPageScaffold(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (bottomOverlay != null) 56.dp else 22.dp)
+                .height(if (bottomOverlay != null) 60.dp else 22.dp)
                 .align(Alignment.BottomCenter)
                 .background(bottomFade)
         )
 
-        // Curved right-rim arc scrollbar for round Wear OS displays
+        // Neutral HyperOS curved arc scrollbar on round watch faces
         if (isRound && scrollFraction >= 0f) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val inset = 4.dp.toPx()
                 val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                val trackSweep = 48f
+                val trackSweep = 44f
                 val trackStart = -trackSweep / 2f
-                val thumbSweep = 16f
+                val thumbSweep = 15f
                 val thumbStart = trackStart + (trackSweep - thumbSweep) * scrollFraction
-                val strokeWidth = 2.2.dp.toPx()
+                val strokeWidth = 2.4.dp.toPx()
 
                 drawArc(
-                    color = WristColors.Outline.copy(alpha = 0.55f),
+                    color = Color.White.copy(alpha = 0.16f),
                     startAngle = trackStart,
                     sweepAngle = trackSweep,
                     useCenter = false,
@@ -288,7 +270,7 @@ fun WearPageScaffold(
                     style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = WristColors.Accent.copy(alpha = 0.9f),
+                    color = Color.White.copy(alpha = 0.68f),
                     startAngle = thumbStart,
                     sweepAngle = thumbSweep,
                     useCenter = false,
@@ -305,26 +287,22 @@ fun WearPageScaffold(
     }
 }
 
+/** Borderless HyperOS 3 squircle card. */
 @Composable
 fun WristCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 20.dp,
+    radius: Dp = 24.dp,
     containerColor: Color = WristColors.Surface,
-    borderColor: Color = WristColors.CardBorder,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(12.dp),
+    contentPadding: PaddingValues = PaddingValues(14.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(radius)
-    val topLitBorder = remember(borderColor) {
-        Brush.verticalGradient(listOf(borderColor, borderColor.copy(alpha = borderColor.alpha * 0.35f)))
-    }
     Column(
         modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(containerColor)
-            .border(0.75.dp, topLitBorder, shape)
             .let { if (onClick != null) it.clickable(onClick = onClick) else it }
             .padding(contentPadding),
         content = content
@@ -342,7 +320,7 @@ fun StatusBadge(
         modifier = modifier
             .clip(RoundedCornerShape(50))
             .background(containerColor)
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 2.dp),
         contentAlignment = Alignment.Center
     ) {
         AppText(
@@ -354,6 +332,7 @@ fun StatusBadge(
     }
 }
 
+/** Flat, solid HyperOS 3 stadium capsule button. */
 @Composable
 fun PillButton(
     text: String,
@@ -374,55 +353,44 @@ fun PillButton(
         label = "press"
     )
     val shape = RoundedCornerShape(50)
-    val accent = WristColors.Accent
-    val accentDeep = WristColors.AccentDeep
-    val accentGradient = remember(accent, accentDeep) {
-        Brush.horizontalGradient(listOf(accent, accentDeep))
+    val bgColor = when {
+        danger && selected -> WristColors.Coral
+        danger -> WristColors.CoralTint
+        selected -> WristColors.Accent
+        tinted -> WristColors.AccentTint
+        else -> WristColors.SurfaceHigh
     }
     val contentColor = when {
-        danger && selected -> WristColors.Ink
+        danger && selected -> Color.White
         danger -> WristColors.Coral
-        selected -> WristColors.Ink
+        selected -> WristColors.OnAccent
         tinted -> WristColors.AccentSoft
         else -> WristColors.Text
     }
-    val baseModifier = modifier
-        .heightIn(min = 36.dp)
-        .alpha(if (enabled) 1f else 0.42f)
-        .graphicsLayer {
-            scaleX = pressScale
-            scaleY = pressScale
-        }
-        .clip(shape)
-        .let { mod ->
-            when {
-                danger && selected -> mod.background(WristColors.Coral)
-                danger -> mod.background(WristColors.CoralTint)
-                    .border(0.75.dp, WristColors.Coral.copy(alpha = 0.38f), shape)
-                selected -> mod.background(accentGradient)
-                tinted -> mod.background(WristColors.AccentTint)
-                    .border(0.75.dp, WristColors.Accent.copy(alpha = 0.35f), shape)
-                else -> mod.background(WristColors.SurfaceHigh)
-                    .border(0.75.dp, WristColors.CardBorder, shape)
-            }
-        }
-        .clickable(
-            enabled = enabled,
-            interactionSource = interaction,
-            indication = null,
-            role = Role.Button,
-            onClick = onClick
-        )
-        .padding(horizontal = 12.dp, vertical = 8.dp)
-
     Row(
-        modifier = baseModifier,
+        modifier = modifier
+            .heightIn(min = 42.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .background(bgColor)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         if (icon != null) {
-            AppIcon(icon, contentColor, Modifier.size(14.dp))
-            Spacer(Modifier.width(5.dp))
+            AppIcon(icon, contentColor, Modifier.size(16.dp))
+            Spacer(Modifier.width(6.dp))
         }
         AppText(
             text = text,
@@ -439,10 +407,9 @@ fun RoundIconButton(
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    size: Dp = 36.dp,
+    size: Dp = 40.dp,
     tint: Color = WristColors.Text,
     containerColor: Color = WristColors.SurfaceHigh,
-    borderColor: Color = WristColors.CardBorder,
     badgeDot: Boolean = false
 ) {
     Box(
@@ -450,7 +417,6 @@ fun RoundIconButton(
             .size(size)
             .clip(CircleShape)
             .background(containerColor)
-            .border(0.75.dp, borderColor, CircleShape)
             .clickable(role = Role.Button, onClick = onClick)
             .semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center
@@ -460,10 +426,10 @@ fun RoundIconButton(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 6.dp, end = 6.dp)
-                    .size(6.dp)
+                    .padding(top = 7.dp, end = 7.dp)
+                    .size(7.dp)
                     .clip(CircleShape)
-                    .background(WristColors.Mint)
+                    .background(WristColors.Accent)
             )
         }
     }
@@ -480,35 +446,30 @@ fun CircleDockAction(
 ) {
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(RoundedCornerShape(16.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 4.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(3.dp)
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(42.dp)
                 .clip(CircleShape)
-                .background(if (primary) WristColors.Accent else WristColors.SurfaceHigh)
-                .border(
-                    width = 0.75.dp,
-                    color = if (primary) WristColors.AccentSoft.copy(alpha = 0.45f) else WristColors.CardBorder,
-                    shape = CircleShape
-                ),
+                .background(if (primary) WristColors.Accent else WristColors.SurfaceHigh),
             contentAlignment = Alignment.Center
         ) {
             AppIcon(
                 image = icon,
-                tint = if (primary) WristColors.Ink else WristColors.Text,
-                modifier = Modifier.size(17.dp)
+                tint = if (primary) WristColors.OnAccent else WristColors.Text,
+                modifier = Modifier.size(20.dp)
             )
             if (badgeDot) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 5.dp, end = 5.dp)
-                        .size(6.dp)
+                        .padding(top = 7.dp, end = 7.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
                         .background(WristColors.Mint)
                 )
@@ -567,7 +528,7 @@ fun LoadingSpinner(
             sweepAngle = 270f,
             useCenter = false,
             style = Stroke(
-                width = 2.5.dp.toPx(),
+                width = 2.6.dp.toPx(),
                 cap = StrokeCap.Round
             )
         )
@@ -581,7 +542,7 @@ fun ScreenHeader(
     onBack: (() -> Unit)? = null
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (onBack != null) {
@@ -594,7 +555,7 @@ fun ScreenHeader(
                     icon = Icons.AutoMirrored.Filled.ArrowBack,
                     contentDescription = "返回",
                     onClick = onBack,
-                    size = 30.dp
+                    size = 34.dp
                 )
                 AppText(
                     text = title,
@@ -603,7 +564,7 @@ fun ScreenHeader(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f).padding(horizontal = 6.dp)
                 )
-                Spacer(Modifier.size(30.dp))
+                Spacer(Modifier.size(34.dp))
             }
         } else {
             AppText(
@@ -614,16 +575,16 @@ fun ScreenHeader(
             )
         }
         if (subtitle.isNotBlank()) {
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(3.dp))
             AppText(
                 text = subtitle,
-                style = WristType.Overline,
+                style = WristType.Caption,
                 color = WristColors.TextMuted,
                 textAlign = TextAlign.Center,
                 maxLines = 2
             )
         }
-        Spacer(Modifier.height(2.dp))
+        Spacer(Modifier.height(4.dp))
     }
 }
 
@@ -637,33 +598,28 @@ fun SectionHeading(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        AppText(title, style = WristType.Overline, color = WristColors.TextMuted)
+        AppText(title, style = WristType.Caption, color = WristColors.TextMuted)
         if (trailing.isNotBlank()) {
             if (onTrailingClick != null) {
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(if (trailingHighlight) WristColors.AccentTint else WristColors.SurfaceHigh)
-                        .border(
-                            0.5.dp,
-                            if (trailingHighlight) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
-                            RoundedCornerShape(50)
-                        )
+                        .background(if (trailingHighlight) WristColors.Accent else WristColors.SurfaceHigh)
                         .clickable(onClick = onTrailingClick)
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
                 ) {
                     AppText(
                         text = trailing,
                         style = WristType.Overline,
-                        color = if (trailingHighlight) WristColors.AccentSoft else WristColors.TextSecondary
+                        color = if (trailingHighlight) WristColors.OnAccent else WristColors.Text
                     )
                 }
             } else {
-                AppText(trailing, style = WristType.Overline, color = WristColors.TextMuted)
+                AppText(trailing, style = WristType.Caption, color = WristColors.TextMuted)
             }
         }
     }

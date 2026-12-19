@@ -1,7 +1,6 @@
 package com.wristcomic.ui.components
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -38,20 +37,18 @@ fun SearchField(
     onSubmit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // The Wear IME is full-screen, so it has to be dismissed explicitly or the results stay hidden.
     val keyboard = LocalSoftwareKeyboardController.current
     val shape = RoundedCornerShape(50)
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 44.dp)
             .clip(shape)
             .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
-            .padding(horizontal = 12.dp, vertical = 9.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        AppIcon(Icons.Default.Search, WristColors.TextMuted, Modifier.size(15.dp))
+        AppIcon(Icons.Default.Search, WristColors.TextMuted, Modifier.size(16.dp))
         Spacer(Modifier.width(8.dp))
         BasicTextField(
             value = value,
@@ -80,16 +77,16 @@ fun SearchField(
             }
         )
         if (value.isNotEmpty()) {
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(6.dp))
             Box(
                 modifier = Modifier
-                    .size(20.dp)
+                    .size(22.dp)
                     .clip(CircleShape)
                     .background(WristColors.SurfaceHigh)
                     .clickable { onValueChange("") },
                 contentAlignment = Alignment.Center
             ) {
-                AppIcon(Icons.Default.Close, WristColors.TextMuted, Modifier.size(12.dp))
+                AppIcon(Icons.Default.Close, WristColors.TextSecondary, Modifier.size(13.dp))
             }
         }
     }

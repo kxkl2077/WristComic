@@ -10,9 +10,9 @@ enum class ReadingMode { CONTINUOUS, PAGED }
 enum class PageFitMode { FIT_SCREEN, FIT_WIDTH }
 
 enum class AccentTheme(val label: String) {
-    GLACIER("冰蓝"),
-    MINT("薄荷"),
-    WARM_WHITE("暖白")
+    GLACIER("澎湃蓝"),
+    MINT("翡翠绿"),
+    WARM_WHITE("极简白")
 }
 
 enum class ReaderBackground(val label: String) {

@@ -1,7 +1,6 @@
 package com.wristcomic.ui.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
@@ -93,16 +93,17 @@ fun SettingsScreen(
         }
     }
 
-    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
-        item { ScreenHeader(title = "设置", subtitle = "阅读与源设置", onBack = onBack) }
-        item { SectionHeading(title = "外观与主题") }
+    WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
+        item { ScreenHeader(title = "设置", onBack = onBack) }
+
+        item { SectionHeading(title = "外观") }
         item {
-            WristCard(radius = 20.dp, contentPadding = PaddingValues(11.dp)) {
+            WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
                 AppText("强调色", style = WristType.Label)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     AccentTheme.entries.forEach { preset ->
                         PillButton(
@@ -113,12 +114,12 @@ fun SettingsScreen(
                         )
                     }
                 }
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
                 AppText("阅读背景", style = WristType.Label)
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReaderBackground.entries.forEach { bg ->
                         PillButton(
@@ -132,11 +133,11 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeading(title = "阅读习惯") }
+        item { SectionHeading(title = "阅读") }
         item {
             ToggleRow(
-                title = "长条连读模式",
-                subtitle = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动，支持缩放" else "当前为单页翻页模式",
+                title = "长条连读",
+                subtitle = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
                 checked = settings.readingMode == ReadingMode.CONTINUOUS,
                 onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
             )
@@ -144,7 +145,7 @@ fun SettingsScreen(
         item {
             ToggleRow(
                 title = "单页撑满宽度",
-                subtitle = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "单页时文字更大，可上下滑动" else "当前单页适应整屏显示",
+                subtitle = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
                 checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
                 onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
             )
@@ -152,23 +153,16 @@ fun SettingsScreen(
         item {
             ToggleRow(
                 title = "从右向左翻页",
-                subtitle = if (settings.direction == ReadingDirection.RTL) "日漫阅读顺序" else "当前从左向右",
+                subtitle = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
                 checked = settings.direction == ReadingDirection.RTL,
                 onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
             )
         }
         item { ToggleRow("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, onKeepScreenOnChange) }
-        item { ToggleRow("手势提示", "显示阅读操作提示", settings.showHints, onShowHintsChange) }
-        item {
-            ToggleRow(
-                title = "界面过渡动画",
-                subtitle = "页面切换与按钮按压动效",
-                checked = settings.animations,
-                onCheckedChange = onAnimationsChange
-            )
-        }
+        item { ToggleRow("操作提示", "显示阅读手势提示", settings.showHints, onShowHintsChange) }
+        item { ToggleRow("过渡动画", "页面与按钮动效", settings.animations, onAnimationsChange) }
 
-        item { SectionHeading(title = "在线漫画源") }
+        item { SectionHeading(title = "在线源与存储") }
         item {
             ExpandRow(
                 title = "拷贝漫画",
@@ -178,11 +172,11 @@ fun SettingsScreen(
         }
         if (connectionExpanded) {
             item {
-                WristCard(radius = 20.dp, contentPadding = PaddingValues(12.dp)) {
+                WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
                     AppText("接口地址", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(
-                        "默认直连拷贝漫画（copy4000.com），可按需填写镜像或代理地址。",
+                        "默认直连 copy4000.com，可按需填写镜像或代理地址。",
                         style = WristType.Caption,
                         color = WristColors.TextMuted
                     )
@@ -231,7 +225,7 @@ fun SettingsScreen(
                         style = WristType.Caption,
                         color = if (ok) WristColors.Mint else WristColors.Coral,
                         maxLines = 3,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)
                     )
                 }
             }
@@ -254,7 +248,7 @@ fun SettingsScreen(
         }
         if (storageExpanded) {
             item {
-                WristCard(radius = 20.dp, contentPadding = PaddingValues(12.dp)) {
+                WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
                     AppText("漫画目录", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(storagePath, style = WristType.Mono.copy(fontSize = 11.sp), color = WristColors.TextMuted, maxLines = 4)
@@ -262,15 +256,15 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeading(title = "阅读记录") }
+        item { SectionHeading(title = "数据") }
         item {
-            WristCard(radius = 20.dp, contentPadding = PaddingValues(12.dp)) {
-                AppText("清除全部进度", style = WristType.Label)
+            WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+                AppText("清除阅读进度", style = WristType.Label)
                 Spacer(Modifier.height(3.dp))
-                AppText("仅清除阅读记录，漫画文件会保留。", style = WristType.Caption, color = WristColors.TextMuted)
-                Spacer(Modifier.height(8.dp))
+                AppText("仅清除进度记录，漫画文件会保留。", style = WristType.Caption, color = WristColors.TextMuted)
+                Spacer(Modifier.height(10.dp))
                 PillButton(
-                    text = if (clearArmed) "再次点按确认" else "清除阅读进度",
+                    text = if (clearArmed) "再次点按确认" else "清除全部进度",
                     selected = clearArmed,
                     danger = clearArmed,
                     modifier = Modifier.fillMaxWidth(),
@@ -283,12 +277,12 @@ fun SettingsScreen(
                 )
             }
         }
+
         item { SectionHeading(title = "关于") }
         item {
             PillButton(
                 text = "关于腕上漫画 · v${BuildConfig.VERSION_NAME}",
                 onClick = onOpenAbout,
-                tinted = true,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -297,30 +291,29 @@ fun SettingsScreen(
 
 @Composable
 private fun ExpandRow(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
             .clickable(onClick = onClick)
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 15.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AppText(title, style = WristType.Label)
-            AppText(subtitle, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
+            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
-        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.Accent)
+        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.AccentSoft)
     }
 }
 
 @Composable
 private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-    val shape = RoundedCornerShape(14.dp)
+    val shape = RoundedCornerShape(16.dp)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
@@ -329,11 +322,10 @@ private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder:
         cursorBrush = SolidColor(WristColors.Accent),
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 40.dp)
+            .heightIn(min = 42.dp)
             .clip(shape)
             .background(WristColors.Background)
-            .border(0.75.dp, WristColors.Outline, shape)
-            .padding(horizontal = 10.dp, vertical = 11.dp),
+            .padding(horizontal = 12.dp, vertical = 12.dp),
         decorationBox = { inner ->
             Box {
                 if (value.isEmpty()) AppText(placeholder, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
@@ -345,33 +337,33 @@ private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder:
 
 @Composable
 private fun ToggleRow(title: String, subtitle: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
             .clickable(role = Role.Switch) { onCheckedChange(!checked) }
             .semantics { stateDescription = if (checked) "已开启" else "已关闭" }
-            .heightIn(min = 58.dp)
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .heightIn(min = 60.dp)
+            .padding(horizontal = 15.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AppText(title, style = WristType.Label, maxLines = 2)
-            AppText(subtitle, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 2)
+            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 2)
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Switch(
             checked = checked,
             onCheckedChange = null,
             colors = SwitchDefaults.colors(
-                checkedThumbColor = WristColors.Ink,
+                checkedThumbColor = Color.White,
                 checkedTrackColor = WristColors.Accent,
-                uncheckedThumbColor = WristColors.TextMuted,
-                uncheckedTrackColor = WristColors.SurfaceHigh,
-                uncheckedBorderColor = WristColors.Outline
+                uncheckedThumbColor = Color(0xFFD1D1D6),
+                uncheckedTrackColor = WristColors.Outline,
+                uncheckedBorderColor = Color.Transparent,
+                checkedBorderColor = Color.Transparent
             )
         )
     }

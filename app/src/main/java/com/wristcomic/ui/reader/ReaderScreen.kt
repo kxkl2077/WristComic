@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -1072,7 +1071,7 @@ fun ReaderScreen(
                             .clickable { chapterNav.onNext?.invoke() }
                             .padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
-                        AppText("下一话 →", style = WristType.Label, color = WristColors.Ink, maxLines = 1)
+                        AppText("下一话 →", style = WristType.Label, color = WristColors.OnAccent, maxLines = 1)
                     }
                 }
             }
@@ -1095,9 +1094,8 @@ fun ReaderScreen(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = viewportHeight * 0.03f)
                     .clip(RoundedCornerShape(50))
-                    .background(Color.Black.copy(alpha = 0.55f))
-                    .border(0.5.dp, WristColors.CardBorder, RoundedCornerShape(50))
-                    .padding(horizontal = 9.dp, vertical = 2.dp)
+                    .background(Color.Black.copy(alpha = 0.58f))
+                    .padding(horizontal = 10.dp, vertical = 3.dp)
             ) {
                 val indicatorText = chapterNav?.chapterTitle?.takeIf { it.isNotBlank() && chapterNav.canPickChapter }
                     ?.let { "${it.take(8)} · ${page + 1}/$pageCount" }
@@ -1127,8 +1125,7 @@ fun ReaderScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(WristColors.HudSurface)
-                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(50))
-                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                    .padding(horizontal = 13.dp, vertical = 6.dp)
             ) {
                 AppText(
                     text = toastMessage.orEmpty(),
@@ -1157,12 +1154,7 @@ fun ReaderScreen(
                     modifier = Modifier
                         .width(viewportWidth * 0.56f)
                         .clip(RoundedCornerShape(50))
-                        .background(WristColors.HudSurface)
-                        .border(
-                            0.75.dp,
-                            if (canPick) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
-                            RoundedCornerShape(50)
-                        )
+                        .background(if (canPick) WristColors.AccentTint else WristColors.HudSurface)
                         .let { mod ->
                             if (canPick) {
                                 mod.clickable {
@@ -1173,13 +1165,13 @@ fun ReaderScreen(
                                 mod
                             }
                         }
-                        .padding(horizontal = 10.dp, vertical = 3.dp),
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     AppText(
                         text = if (canPick) "$topLabel ▾" else topLabel,
                         style = WristType.Overline,
-                        color = if (canPick) WristColors.Accent else WristColors.Text.copy(alpha = 0.88f),
+                        color = if (canPick) WristColors.AccentSoft else WristColors.Text.copy(alpha = 0.9f),
                         maxLines = 1,
                         textAlign = TextAlign.Center
                     )
@@ -1193,8 +1185,7 @@ fun ReaderScreen(
                     FilledTonalIconButton(
                         onClick = onBack,
                         modifier = Modifier
-                            .size(34.dp)
-                            .border(0.75.dp, WristColors.CardBorder, CircleShape)
+                            .size(36.dp)
                             .semantics { contentDescription = "返回" },
                         colors = IconButtonDefaults.filledTonalIconButtonColors(
                             containerColor = WristColors.HudSurface,
@@ -1204,7 +1195,7 @@ fun ReaderScreen(
                         AppIcon(
                             image = Icons.AutoMirrored.Filled.ArrowBack,
                             tint = WristColors.Text,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                     }
 
@@ -1222,20 +1213,19 @@ fun ReaderScreen(
                             optionsOpen = true
                         },
                         modifier = Modifier
-                            .size(width = 46.dp, height = 34.dp)
-                            .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(50))
+                            .size(width = 48.dp, height = 36.dp)
                             .semantics { contentDescription = "阅读选项" },
                         shape = RoundedCornerShape(50),
                         contentPadding = PaddingValues(horizontal = 4.dp),
                         colors = ButtonDefaults.filledTonalButtonColors(
                             containerColor = WristColors.HudSurface,
-                            contentColor = WristColors.Accent
+                            contentColor = WristColors.AccentSoft
                         )
                     ) {
                         AppText(
                             text = "选项",
                             style = WristType.Caption,
-                            color = WristColors.Accent,
+                            color = WristColors.AccentSoft,
                             maxLines = 1
                         )
                     }
@@ -1256,10 +1246,9 @@ fun ReaderScreen(
                 modifier = Modifier
                     .padding(bottom = viewportHeight * 0.085f)
                     .width(viewportWidth * 0.70f)
-                    .clip(RoundedCornerShape(22.dp))
+                    .clip(RoundedCornerShape(24.dp))
                     .background(WristColors.HudSurface)
-                    .border(0.75.dp, WristColors.CardBorder, RoundedCornerShape(22.dp))
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 9.dp, vertical = 7.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -1493,14 +1482,14 @@ private fun ZoomCycleButton(
         shape = RoundedCornerShape(50),
         contentPadding = PaddingValues(horizontal = 4.dp),
         colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = if (zoomed) WristColors.Accent else WristColors.Surface.copy(alpha = 0.94f),
-            contentColor = if (zoomed) WristColors.Ink else WristColors.Text
+            containerColor = if (zoomed) WristColors.Accent else WristColors.HudSurface,
+            contentColor = if (zoomed) WristColors.OnAccent else WristColors.Text
         )
     ) {
         AppText(
             text = formatScale(currentScale),
             style = WristType.Caption,
-            color = if (zoomed) WristColors.Ink else WristColors.Text,
+            color = if (zoomed) WristColors.OnAccent else WristColors.Text,
             maxLines = 1
         )
     }
@@ -1870,30 +1859,25 @@ private fun CompactHudChip(
     val shape = RoundedCornerShape(50)
     Box(
         modifier = modifier
-            .height(26.dp)
+            .height(28.dp)
             .clip(shape)
             .background(
                 when {
-                    !enabled -> WristColors.SurfaceHigh.copy(alpha = 0.35f)
-                    highlight -> WristColors.AccentTint
+                    !enabled -> WristColors.SurfaceHigh.copy(alpha = 0.4f)
+                    highlight -> WristColors.Accent
                     else -> WristColors.SurfaceHigh
                 }
             )
-            .border(
-                width = 0.5.dp,
-                color = if (highlight && enabled) WristColors.Accent.copy(alpha = 0.45f) else WristColors.CardBorder,
-                shape = shape
-            )
             .let { if (enabled) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 5.dp),
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         AppText(
             text = label,
             style = WristType.Overline,
             color = when {
-                !enabled -> WristColors.TextMuted.copy(alpha = 0.42f)
-                highlight -> WristColors.Accent
+                !enabled -> WristColors.TextMuted.copy(alpha = 0.45f)
+                highlight -> WristColors.OnAccent
                 else -> WristColors.Text
             },
             maxLines = 1
@@ -2004,13 +1988,8 @@ private fun ChapterPickerOverlay(
                         .fillMaxWidth()
                         .clip(shape)
                         .background(if (active) WristColors.AccentTint else WristColors.Surface)
-                        .border(
-                            width = if (active) 1.dp else 0.75.dp,
-                            color = if (active) WristColors.Accent.copy(alpha = 0.7f) else WristColors.CardBorder,
-                            shape = shape
-                        )
                         .clickable { onSelect(originalIdx) }
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -2018,7 +1997,7 @@ private fun ChapterPickerOverlay(
                         AppText(
                             text = item.title,
                             style = WristType.Label,
-                            color = if (active) WristColors.Accent else WristColors.Text,
+                            color = if (active) WristColors.AccentSoft else WristColors.Text,
                             maxLines = 2
                         )
                         if (item.pageCount > 0) {
@@ -2080,7 +2059,7 @@ private fun CompactOptionChip(
             style = WristType.Caption.copy(fontSize = 10.sp),
             color = when {
                 !enabled -> WristColors.TextMuted.copy(alpha = 0.45f)
-                selected -> WristColors.Ink
+                selected -> WristColors.OnAccent
                 else -> WristColors.Text
             },
             maxLines = 1

@@ -3,19 +3,18 @@ package com.wristcomic.ui.discover
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,8 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -69,7 +66,6 @@ fun DiscoverScreen(
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val keyboard = LocalSoftwareKeyboardController.current
-    val gridRows = remember(state.items) { state.items.chunked(2) }
 
     LaunchedEffect(Unit) {
         onInit()
@@ -92,7 +88,7 @@ fun DiscoverScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PillButton(
                     text = if (state.searching && state.mode == DiscoverMode.SEARCH) "搜索中…" else "搜索",
@@ -110,7 +106,7 @@ fun DiscoverScreen(
                         keyboard?.hide()
                         if (!state.searching) onShowPopular()
                     },
-                    modifier = Modifier.weight(0.68f),
+                    modifier = Modifier.weight(0.7f),
                     tinted = state.mode == DiscoverMode.POPULAR && state.items.isNotEmpty()
                 )
             }
@@ -121,7 +117,7 @@ fun DiscoverScreen(
                     AppText("暂时没连上", style = WristType.Title, color = WristColors.Coral)
                     Spacer(Modifier.height(4.dp))
                     AppText(message, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 3)
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(10.dp))
                     PillButton(
                         text = "再试一次",
                         onClick = {
@@ -136,13 +132,13 @@ fun DiscoverScreen(
         if (state.searching) {
             item {
                 Row(
-                    Modifier.fillMaxWidth().padding(12.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     LoadingSpinner(size = 18.dp)
                     Spacer(Modifier.width(8.dp))
-                    AppText("正在寻找漫画…", style = WristType.Caption, color = WristColors.TextMuted)
+                    AppText("正在加载…", style = WristType.Caption, color = WristColors.TextMuted)
                 }
             }
         }
@@ -152,30 +148,15 @@ fun DiscoverScreen(
                 SectionHeading(heading, "第 ${state.page} 页")
             }
         }
-        items(gridRows.size, key = { "drow:" + gridRows[it].joinToString("|") { item -> item.id } }) { rowIndex ->
-            val rowItems = gridRows[rowIndex]
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                for (item in rowItems) {
-                    DiscoverPosterTile(
-                        item = item,
-                        loadCover = loadCover,
-                        onClick = { onOpenItem(item) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                if (rowItems.size == 1) {
-                    Spacer(Modifier.weight(1f))
-                }
-            }
+        items(state.items.size, key = { state.items[it].id }) { index ->
+            val item = state.items[index]
+            HyperDiscoverRow(item, loadCover) { onOpenItem(item) }
         }
         if (state.items.isNotEmpty() && !state.searching) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PillButton(
                         text = "上一页",
@@ -196,13 +177,13 @@ fun DiscoverScreen(
         if (!state.searching && state.hasLoaded && state.items.isEmpty() && state.error == null) {
             item {
                 val emptyText = if (state.mode == DiscoverMode.SEARCH && state.query.isNotBlank()) {
-                    "没有找到「${state.query.trim()}」，换个关键词试试"
+                    "没有找到「${state.query.trim()}」"
                 } else {
                     "暂无结果，点上方「热门」重试"
                 }
                 AppText(
                     text = emptyText,
-                    modifier = Modifier.fillMaxWidth().padding(10.dp),
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
                     style = WristType.Caption,
                     color = WristColors.TextMuted,
                     textAlign = TextAlign.Center
@@ -214,55 +195,48 @@ fun DiscoverScreen(
 }
 
 @Composable
-private fun DiscoverPosterTile(
+private fun HyperDiscoverRow(
     item: OnlineSearchItem,
     loadCover: suspend (String, Int) -> Bitmap?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    onClick: () -> Unit
 ) {
     var cover by remember(item.id, item.coverUrl) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.id, item.coverUrl) { cover = loadCover(item.coverUrl, 180) }
-    val shape = RoundedCornerShape(16.dp)
-    val scrim = remember {
-        Brush.verticalGradient(0.55f to Color.Transparent, 1.0f to Color(0xE6080B12))
-    }
+    val shape = RoundedCornerShape(26.dp)
+    val coverShape = RoundedCornerShape(11.dp)
 
-    Column(
-        modifier = modifier
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
             .clip(shape)
-            .clickable(onClick = onClick),
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+            .background(WristColors.Surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .aspectRatio(0.75f)
-                .clip(shape)
-                .background(WristColors.Surface)
-                .border(0.75.dp, WristColors.CardBorder, shape),
+                .size(44.dp, 60.dp)
+                .clip(coverShape)
+                .background(WristColors.SurfaceHigh),
             contentAlignment = Alignment.Center
         ) {
             val image = remember(cover) { cover?.asImageBitmap() }
             if (image != null) {
                 Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             } else {
-                AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Hero, color = WristColors.TextMuted)
+                AppText(item.name.take(1).ifBlank { "漫" }, style = WristType.Title, color = WristColors.TextMuted)
             }
-            Box(Modifier.fillMaxSize().background(scrim))
         }
-        AppText(
-            text = item.name,
-            style = WristType.Caption,
-            color = WristColors.Text,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
-        AppText(
-            text = item.author.ifBlank { "查看详情" },
-            style = WristType.Overline,
-            color = WristColors.TextMuted,
-            maxLines = 1,
-            modifier = Modifier.padding(horizontal = 2.dp)
-        )
+        Spacer(Modifier.width(11.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            AppText(item.name, style = WristType.Label, maxLines = 2)
+            AppText(
+                text = item.author.ifBlank { "查看详情" },
+                style = WristType.Caption,
+                color = WristColors.TextMuted,
+                maxLines = 1
+            )
+        }
     }
 }

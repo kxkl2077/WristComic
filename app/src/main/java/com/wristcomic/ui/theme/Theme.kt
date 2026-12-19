@@ -15,69 +15,64 @@ import androidx.compose.ui.unit.sp
 import com.wristcomic.data.AccentTheme
 
 /**
- * Nordic Night OLED palette crafted for circular Wear OS screens:
- * true black rim, subtle top-lit midnight glass surfaces, configurable calm accent.
+ * HyperOS 3 Wearable visual tokens:
+ * pure OLED black canvas, borderless neutral graphite cards (#1C1C1E / #2C2C2E),
+ * flat high-contrast Xiaomi System Blue (#0D84FF), and legible watch-scale typography.
  */
 object WristColors {
     val Background = Color(0xFF000000)
-    var AmbientGlow by mutableStateOf(Color(0xFF10192D))
-        private set
-    val Surface = Color(0xFF121620)
-    val SurfaceHigh = Color(0xFF1C2231)
-    val CardBorder = Color(0x20DCE8FF)
-    val CardBorderSubtle = Color(0x12DCE8FF)
-    val Outline = Color(0xFF2B3447)
+    val Surface = Color(0xFF1C1C1E)
+    val SurfaceHigh = Color(0xFF2C2C2E)
+    val Divider = Color(0xFF2C2C2E)
+    val Outline = Color(0xFF3A3A3C)
 
-    // Switchable calm accent
-    var Accent by mutableStateOf(Color(0xFF82B1FF))
+    // Switchable flat HyperOS accent (default: HyperOS System Blue)
+    var Accent by mutableStateOf(Color(0xFF0D84FF))
         private set
-    var AccentDeep by mutableStateOf(Color(0xFF4F86F7))
+    var OnAccent by mutableStateOf(Color(0xFFFFFFFF))
         private set
-    var AccentTint by mutableStateOf(Color(0xFF16243F))
+    var AccentTint by mutableStateOf(Color(0xFF142942))
         private set
-    var AccentSoft by mutableStateOf(Color(0xFFBCD4FF))
+    var AccentSoft by mutableStateOf(Color(0xFF4DA3FF))
         private set
 
-    // Semantic tints
-    val Mint = Color(0xFF5EEAD4)
-    val MintTint = Color(0xFF0F2A28)
-    val Coral = Color(0xFFFB7185)
-    val CoralTint = Color(0xFF2D141C)
+    // Standard HyperOS semantic colors
+    val Mint = Color(0xFF30D158)
+    val MintTint = Color(0xFF122B1A)
+    val Coral = Color(0xFFFF453A)
+    val CoralTint = Color(0xFF331514)
 
-    // Reader surface presets
+    // Reader canvas presets
     val ReaderOled = Color(0xFF000000)
-    val ReaderSoftGray = Color(0xFF1B1E24)
+    val ReaderSoftGray = Color(0xFF1C1C1E)
 
-    // Typography & overlays
-    val Text = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFA6B4C8)
-    val TextMuted = Color(0xFF6B7A90)
-    val Scrim = Color(0xF204060A)
-    val HudSurface = Color(0xE810141F)
-    val Ink = Color(0xFF070D1A)
+    // Crisp neutral typography hierarchy
+    val Text = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFFB0B0B5)
+    val TextMuted = Color(0xFF8E8E93)
+    val Scrim = Color(0xEB000000)
+    val HudSurface = Color(0xEB1C1C1E)
+    val Ink = Color(0xFF000000)
 
     fun applyAccent(theme: AccentTheme) {
         when (theme) {
             AccentTheme.GLACIER -> {
-                AmbientGlow = Color(0xFF10192D)
-                Accent = Color(0xFF82B1FF)
-                AccentDeep = Color(0xFF4F86F7)
-                AccentTint = Color(0xFF16243F)
-                AccentSoft = Color(0xFFBCD4FF)
+                Accent = Color(0xFF0D84FF)
+                OnAccent = Color(0xFFFFFFFF)
+                AccentTint = Color(0xFF142942)
+                AccentSoft = Color(0xFF4DA3FF)
             }
             AccentTheme.MINT -> {
-                AmbientGlow = Color(0xFF0D2020)
-                Accent = Color(0xFF5EEAD4)
-                AccentDeep = Color(0xFF2DD4BF)
-                AccentTint = Color(0xFF102A28)
-                AccentSoft = Color(0xFFA7F3E8)
+                Accent = Color(0xFF30D158)
+                OnAccent = Color(0xFF000000)
+                AccentTint = Color(0xFF122B1A)
+                AccentSoft = Color(0xFF5CE07D)
             }
             AccentTheme.WARM_WHITE -> {
-                AmbientGlow = Color(0xFF1C1A17)
-                Accent = Color(0xFFE7DFD3)
-                AccentDeep = Color(0xFFCBBFAD)
-                AccentTint = Color(0xFF252320)
-                AccentSoft = Color(0xFFF5EFE6)
+                Accent = Color(0xFFFFFFFF)
+                OnAccent = Color(0xFF000000)
+                AccentTint = Color(0xFF2C2C2E)
+                AccentSoft = Color(0xFFE5E5EA)
             }
         }
     }
@@ -87,44 +82,42 @@ object WristType {
     val Hero = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 17.sp,
-        lineHeight = 21.sp,
+        fontSize = 19.sp,
+        lineHeight = 23.sp,
         letterSpacing = (-0.2).sp
     )
     val Title = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 13.5.sp,
-        lineHeight = 18.sp,
-        letterSpacing = (-0.1).sp
+        fontSize = 15.sp,
+        lineHeight = 19.sp
     )
     val Body = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 12.sp,
-        lineHeight = 17.sp
+        fontSize = 13.sp,
+        lineHeight = 18.sp
     )
     val Label = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 11.5.sp,
-        lineHeight = 15.sp
+        fontSize = 13.5.sp,
+        lineHeight = 17.sp
     )
     val Caption = TextStyle(
         fontFamily = FontFamily.SansSerif,
-        fontSize = 10.sp,
-        lineHeight = 14.sp
+        fontSize = 11.5.sp,
+        lineHeight = 15.sp
     )
     val Overline = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Medium,
-        fontSize = 9.sp,
-        lineHeight = 12.sp,
-        letterSpacing = 0.25.sp
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp
     )
     val Mono = TextStyle(
         fontFamily = FontFamily.Monospace,
-        fontSize = 9.5.sp,
-        lineHeight = 14.sp
+        fontSize = 10.5.sp,
+        lineHeight = 15.sp
     )
 }
 
@@ -137,7 +130,7 @@ fun WristComicTheme(
     MaterialTheme(
         colorScheme = darkColorScheme(
             primary = WristColors.Accent,
-            onPrimary = WristColors.Ink,
+            onPrimary = WristColors.OnAccent,
             primaryContainer = WristColors.AccentTint,
             onPrimaryContainer = WristColors.AccentSoft,
             secondary = WristColors.Mint,

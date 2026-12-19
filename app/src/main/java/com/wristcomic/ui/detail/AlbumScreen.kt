@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -36,7 +35,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.items
@@ -132,13 +130,13 @@ fun AlbumScreen(
 
         WearPageScaffold(
             listState = batchListState,
-            bottomPadding = 68.dp,
-            itemSpacing = 6.dp,
+            bottomPadding = 74.dp,
+            itemSpacing = 7.dp,
             bottomOverlay = {
                 Box(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(horizontal = 32.dp, vertical = 12.dp)
+                        .padding(horizontal = 30.dp, vertical = 12.dp)
                 ) {
                     PillButton(
                         text = if (selectedIds.isEmpty()) "请点选章节" else "下载已选 (${selectedIds.size} 话)",
@@ -146,7 +144,7 @@ fun AlbumScreen(
                             val chosen = allChapters.filter { it.chapterId in selectedIds }
                             if (chosen.isNotEmpty()) {
                                 val count = onDownloadChapters(chosen)
-                                queuedNotice = if (count > 0) "已加入 $count 话到离线队列" else "所选章节已在队列中"
+                                queuedNotice = if (count > 0) "已加入 $count 话到下载队列" else "所选章节已在队列中"
                                 selectedIds = emptySet()
                                 batchMode = false
                             }
@@ -168,7 +166,7 @@ fun AlbumScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     PillButton(
                         text = if (allSegmentSelected) {
@@ -215,7 +213,7 @@ fun AlbumScreen(
                 item {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val startNo = safeSegment * segmentSize + 1
@@ -275,7 +273,7 @@ fun AlbumScreen(
         }
     }
 
-    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
+    WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
         item { ScreenHeader(title = "作品详情", onBack = onBack) }
 
         if (state.albumLoading) {
@@ -286,7 +284,7 @@ fun AlbumScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     LoadingSpinner(size = 24.dp)
-                    AppText("正在加载作品…", style = WristType.Caption, color = WristColors.TextMuted)
+                    AppText("正在加载…", style = WristType.Caption, color = WristColors.TextMuted)
                 }
             }
         }
@@ -303,13 +301,13 @@ fun AlbumScreen(
 
         if (album != null) {
             item(key = "hero:${album.id}") {
-                WristCard(radius = 22.dp, contentPadding = PaddingValues(10.dp)) {
+                WristCard(radius = 26.dp, contentPadding = PaddingValues(12.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CoverThumb(album.coverUrl, loadCover)
-                        Spacer(Modifier.width(10.dp))
+                        Spacer(Modifier.width(12.dp))
                         Column(
                             modifier = Modifier.weight(1f),
                             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -318,13 +316,13 @@ fun AlbumScreen(
                             if (album.author.isNotBlank()) {
                                 AppText(
                                     album.author,
-                                    style = WristType.Overline,
-                                    color = WristColors.TextSecondary,
+                                    style = WristType.Caption,
+                                    color = WristColors.TextMuted,
                                     maxLines = 1
                                 )
                             }
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StatusBadge("${album.chapters.size} 话")
@@ -344,7 +342,7 @@ fun AlbumScreen(
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     val primaryTarget = resumeChapter ?: album.chapters.firstOrNull()
                     if (primaryTarget != null) {
@@ -376,7 +374,7 @@ fun AlbumScreen(
             if (albumActiveDownloads > 0 || queuedNotice != null) {
                 item {
                     val notice = if (albumActiveDownloads > 0) {
-                        "正在后台缓存 $albumActiveDownloads 话 · 查看进度"
+                        "后台缓存中 ($albumActiveDownloads) · 查看"
                     } else {
                         "${queuedNotice.orEmpty()} · 查看"
                     }
@@ -394,8 +392,8 @@ fun AlbumScreen(
             if (album.brief.isNotBlank()) {
                 item {
                     WristCard(
-                        radius = 18.dp,
-                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 8.dp),
+                        radius = 22.dp,
+                        contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp),
                         onClick = { briefExpanded = !briefExpanded }
                     ) {
                         AppText(
@@ -468,8 +466,7 @@ private fun CoverThumb(url: String, loadCover: suspend (String, Int) -> Bitmap?)
         modifier = Modifier
             .size(width = 52.dp, height = 70.dp)
             .clip(shape)
-            .background(WristColors.SurfaceHigh)
-            .border(0.75.dp, WristColors.CardBorder, shape),
+            .background(WristColors.SurfaceHigh),
         contentAlignment = Alignment.Center
     ) {
         val current = remember(bitmap) { bitmap?.asImageBitmap() }
@@ -498,16 +495,11 @@ private fun ChapterChipRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
+            .heightIn(min = 46.dp)
             .clip(shape)
             .background(if (isLastRead) WristColors.AccentTint else WristColors.Surface)
-            .border(
-                width = if (isLastRead) 1.dp else 0.75.dp,
-                color = if (isLastRead) WristColors.Accent.copy(alpha = 0.55f) else WristColors.CardBorder,
-                shape = shape
-            )
             .clickable(onClick = onClick)
-            .padding(horizontal = 13.dp, vertical = 9.dp),
+            .padding(horizontal = 15.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -540,7 +532,7 @@ private fun ChapterChipRow(
                 AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
             }
             else -> {
-                AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(15.dp))
+                AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
             }
         }
     }
@@ -559,22 +551,17 @@ private fun BatchChapterChip(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 42.dp)
-            .alpha(if (enabled) 1f else 0.58f)
+            .heightIn(min = 46.dp)
+            .alpha(if (enabled) 1f else 0.55f)
             .clip(shape)
             .background(if (checked) WristColors.AccentTint else WristColors.Surface)
-            .border(
-                width = if (checked) 1.dp else 0.75.dp,
-                color = if (checked) WristColors.Accent.copy(alpha = 0.7f) else WristColors.CardBorder,
-                shape = shape
-            )
             .let { if (enabled) it.clickable(onClick = onToggle) else it }
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 13.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .size(22.dp)
                 .clip(CircleShape)
                 .background(
                     when {
@@ -582,27 +569,18 @@ private fun BatchChapterChip(
                         checked -> WristColors.Accent
                         else -> WristColors.SurfaceHigh
                     }
-                )
-                .border(
-                    width = 1.dp,
-                    color = when {
-                        alreadyCached -> WristColors.Mint.copy(alpha = 0.6f)
-                        checked -> WristColors.Accent
-                        else -> WristColors.Outline
-                    },
-                    shape = CircleShape
                 ),
             contentAlignment = Alignment.Center
         ) {
             if (checked || alreadyCached) {
                 AppIcon(
                     image = Icons.Default.Check,
-                    tint = if (alreadyCached) WristColors.Mint else WristColors.Ink,
-                    modifier = Modifier.size(13.dp)
+                    tint = if (alreadyCached) WristColors.Mint else WristColors.OnAccent,
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
-        Spacer(Modifier.width(9.dp))
+        Spacer(Modifier.width(10.dp))
         AppText(
             text = chapter.name,
             style = WristType.Label,

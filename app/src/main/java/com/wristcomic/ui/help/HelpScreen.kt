@@ -1,7 +1,6 @@
 package com.wristcomic.ui.help
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -40,8 +39,8 @@ fun HelpScreen(storagePath: String, onBack: () -> Unit) {
     val target = storagePath.ifBlank { "/storage/emulated/0/Android/data/com.wristcomic/files/Comics" }
     val command = "adb push 漫画目录 \"$target/\""
 
-    WearPageScaffold(listState = listState, itemSpacing = 7.dp) {
-        item { ScreenHeader(title = "使用帮助", subtitle = "抬腕，翻开下一页", onBack = onBack) }
+    WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
+        item { ScreenHeader(title = "使用帮助", onBack = onBack) }
         item {
             HelpCard {
                 AppText("多章节与批量缓存", style = WristType.Label)
@@ -73,10 +72,10 @@ fun HelpScreen(storagePath: String, onBack: () -> Unit) {
                 HelpCard {
                     AppText("多章节目录结构", style = WristType.Label)
                     AppText("Comics/作品名/第1话/*.jpg\nComics/作品名/第2话/*.jpg", style = WristType.Mono.copy(fontSize = 10.5.sp), color = WristColors.TextSecondary)
-                    AppText("也支持在作品目录内放多个 CBZ/ZIP 章节包。", style = WristType.Overline, color = WristColors.TextMuted)
+                    AppText("也支持在作品目录内放多个 CBZ/ZIP 章节包。", style = WristType.Caption, color = WristColors.TextMuted)
                 }
             }
-            item { HelpCard { StepLine("03", "回到书架，点底部刷新按钮即可识别。") } }
+            item { HelpCard { StepLine("03", "回到书架，点底部刷新即可识别。") } }
         }
         item {
             HelpDisclosure("数据与隐私", "存储位置和卸载说明", privacyExpanded) { privacyExpanded = !privacyExpanded }
@@ -95,7 +94,7 @@ fun HelpScreen(storagePath: String, onBack: () -> Unit) {
 
 @Composable
 private fun HelpCard(content: @Composable () -> Unit) {
-    WristCard(radius = 20.dp, contentPadding = PaddingValues(12.dp)) {
+    WristCard(radius = 24.dp, contentPadding = PaddingValues(14.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) { content() }
     }
 }
@@ -111,30 +110,29 @@ private fun GestureCard(gesture: String, action: String) {
 @Composable
 private fun StepLine(number: String, text: String) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        AppText(number, style = WristType.Label, color = WristColors.Accent)
+        AppText(number, style = WristType.Label, color = WristColors.AccentSoft)
         AppText(text, modifier = Modifier.weight(1f), style = WristType.Caption)
     }
 }
 
 @Composable
 private fun HelpDisclosure(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(22.dp)
+    val shape = RoundedCornerShape(26.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
             .background(WristColors.Surface)
-            .border(0.75.dp, WristColors.CardBorder, shape)
             .clickable(onClick = onClick)
-            .heightIn(min = 54.dp)
-            .padding(horizontal = 13.dp, vertical = 10.dp),
+            .heightIn(min = 56.dp)
+            .padding(horizontal = 15.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             AppText(title, style = WristType.Label)
-            AppText(subtitle, style = WristType.Overline, color = WristColors.TextMuted)
+            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted)
         }
-        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.Accent)
+        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.AccentSoft)
     }
 }
