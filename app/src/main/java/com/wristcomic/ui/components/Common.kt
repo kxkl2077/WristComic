@@ -34,7 +34,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -81,8 +80,13 @@ import com.wristcomic.ui.theme.WristType
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -112,10 +116,10 @@ fun AppIcon(
     tint: Color,
     modifier: Modifier = Modifier
 ) {
-    Image(
-        painter = rememberVectorPainter(image),
+    MiuixIcon(
+        imageVector = image,
         contentDescription = null,
-        colorFilter = ColorFilter.tint(tint),
+        tint = tint,
         modifier = modifier
     )
 }
@@ -161,6 +165,7 @@ fun WearPageScaffold(
     requestRotaryFocus: Boolean = true,
     bottomPadding: Dp = 48.dp,
     itemSpacing: Dp = 8.dp,
+    backgroundColor: Color = WristColors.Background,
     bottomOverlay: (@Composable BoxScope.() -> Unit)? = null,
     content: ScalingLazyListScope.() -> Unit
 ) {
@@ -169,11 +174,20 @@ fun WearPageScaffold(
     val topPad = if (showClock) 30.dp else 18.dp
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
-    val topFade = remember {
-        Brush.verticalGradient(listOf(Color.Black, Color(0xD9000000), Color.Transparent))
+    val transparentBg = backgroundColor.alpha == 0f
+    val topFade = remember(transparentBg) {
+        if (transparentBg) {
+            Brush.verticalGradient(listOf(Color(0x88040814), Color(0x33040814), Color.Transparent))
+        } else {
+            Brush.verticalGradient(listOf(Color.Black, Color(0xD9000000), Color.Transparent))
+        }
     }
-    val bottomFade = remember {
-        Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color.Black))
+    val bottomFade = remember(transparentBg) {
+        if (transparentBg) {
+            Brush.verticalGradient(listOf(Color.Transparent, Color(0x44040814), Color(0x99040814)))
+        } else {
+            Brush.verticalGradient(listOf(Color.Transparent, Color(0xD9000000), Color.Black))
+        }
     }
 
     LaunchedEffect(requestRotaryFocus) {
@@ -200,7 +214,7 @@ fun WearPageScaffold(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(WristColors.Background)
+            .background(backgroundColor)
     ) {
         ScalingLazyColumn(
             state = listState,
@@ -296,21 +310,35 @@ fun WearPageScaffold(
 @Composable
 fun WristCard(
     modifier: Modifier = Modifier,
-    radius: Dp = 22.dp,
+    radius: Dp = 20.dp,
     containerColor: Color = MiuixTheme.colorScheme.surface,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(13.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    MiuixCard(
-        modifier = modifier
-            .fillMaxWidth()
-            .let { if (onClick != null) it.clickable(onClick = onClick) else it },
-        cornerRadius = radius,
-        color = containerColor,
-        insideMargin = contentPadding,
-        content = content
-    )
+    if (onClick != null) {
+        MiuixSurface(
+            onClick = onClick,
+            modifier = modifier.fillMaxWidth(),
+            shape = SmoothRoundedCornerShape(radius),
+            color = containerColor
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
+                content = content
+            )
+        }
+    } else {
+        MiuixCard(
+            modifier = modifier.fillMaxWidth(),
+            cornerRadius = radius,
+            color = containerColor,
+            insideMargin = contentPadding,
+            content = content
+        )
+    }
 }
 
 @Composable
@@ -320,15 +348,14 @@ fun StatusBadge(
     containerColor: Color = WristColors.AccentTint,
     contentColor: Color = WristColors.AccentSoft
 ) {
-    Box(
-        modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(containerColor)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
-        contentAlignment = Alignment.Center
+    MiuixSurface(
+        modifier = modifier,
+        shape = SmoothRoundedCornerShape(10.dp),
+        color = containerColor
     ) {
         AppText(
             text = text,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
             style = WristType.Overline,
             color = contentColor,
             maxLines = 1
@@ -397,24 +424,27 @@ fun RoundIconButton(
     modifier: Modifier = Modifier,
     size: Dp = 40.dp,
     tint: Color = WristColors.Text,
-    containerColor: Color = WristColors.SurfaceHigh,
+    containerColor: Color = MiuixTheme.colorScheme.secondaryContainer,
     badgeDot: Boolean = false
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(containerColor)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { this.contentDescription = contentDescription },
-        contentAlignment = Alignment.Center
-    ) {
-        AppIcon(icon, tint, Modifier.size(size * 0.48f))
+    Box(modifier = modifier.size(size), contentAlignment = Alignment.Center) {
+        MiuixIconButton(
+            onClick = onClick,
+            modifier = Modifier
+                .size(size)
+                .semantics { this.contentDescription = contentDescription },
+            backgroundColor = containerColor,
+            cornerRadius = size / 2f,
+            minHeight = size,
+            minWidth = size
+        ) {
+            AppIcon(icon, tint, Modifier.size(size * 0.48f))
+        }
         if (badgeDot) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 7.dp, end = 7.dp)
+                    .padding(top = 6.dp, end = 6.dp)
                     .size(7.dp)
                     .clip(CircleShape)
                     .background(WristColors.Accent)
@@ -433,30 +463,30 @@ fun CircleDockAction(
     badgeDot: Boolean = false
 ) {
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+        modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(42.dp)
-                .clip(CircleShape)
-                .background(if (primary) WristColors.Accent else WristColors.SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            AppIcon(
-                image = icon,
-                tint = if (primary) WristColors.OnAccent else WristColors.Text,
-                modifier = Modifier.size(20.dp)
-            )
+        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+            MiuixIconButton(
+                onClick = onClick,
+                modifier = Modifier.size(42.dp),
+                backgroundColor = if (primary) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer,
+                cornerRadius = 21.dp,
+                minHeight = 42.dp,
+                minWidth = 42.dp
+            ) {
+                AppIcon(
+                    image = icon,
+                    tint = if (primary) MiuixTheme.colorScheme.onPrimary else WristColors.Text,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
             if (badgeDot) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 7.dp, end = 7.dp)
+                        .padding(top = 5.dp, end = 5.dp)
                         .size(7.dp)
                         .clip(CircleShape)
                         .background(WristColors.Mint)
@@ -586,24 +616,27 @@ fun SectionHeading(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .padding(horizontal = 6.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        AppText(title, style = WristType.Caption, color = WristColors.TextMuted)
+        MiuixSmallTitle(
+            text = title,
+            textColor = MiuixTheme.colorScheme.onBackgroundVariant,
+            insideMargin = PaddingValues(horizontal = 4.dp, vertical = 4.dp)
+        )
         if (trailing.isNotBlank()) {
             if (onTrailingClick != null) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (trailingHighlight) WristColors.Accent else WristColors.SurfaceHigh)
-                        .clickable(onClick = onTrailingClick)
-                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                MiuixSurface(
+                    onClick = onTrailingClick,
+                    shape = SmoothRoundedCornerShape(12.dp),
+                    color = if (trailingHighlight) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer
                 ) {
                     AppText(
                         text = trailing,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         style = WristType.Overline,
-                        color = if (trailingHighlight) WristColors.OnAccent else WristColors.Text
+                        color = if (trailingHighlight) MiuixTheme.colorScheme.onPrimary else WristColors.Text
                     )
                 }
             } else {

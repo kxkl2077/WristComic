@@ -55,6 +55,9 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import top.yukonga.miuix.kmp.basic.Checkbox as MiuixCheckbox
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -492,48 +495,52 @@ private fun ChapterChipRow(
     task: DownloadTask?,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(50)
-    Row(
+    MiuixSurface(
+        onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
-            .clip(shape)
-            .background(if (isLastRead) WristColors.AccentTint else WristColors.Surface)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 15.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween
+            .heightIn(min = 46.dp),
+        shape = SmoothRoundedCornerShape(18.dp),
+        color = if (isLastRead) WristColors.AccentTint else MiuixTheme.colorScheme.surface
     ) {
-        AppText(
-            text = chapter.name,
-            style = WristType.Label,
-            color = if (isLastRead) WristColors.AccentSoft else WristColors.Text,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(8.dp))
-        when {
-            task?.state == DownloadState.RUNNING -> {
-                val pct = if (task.totalPages > 0) "${task.donePages}/${task.totalPages}" else "下载中"
-                StatusBadge(pct)
-            }
-            task?.state == DownloadState.QUEUED -> {
-                StatusBadge("排队")
-            }
-            cached -> {
-                StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
-            }
-            isLastRead -> {
-                StatusBadge("上次")
-            }
-            task?.state == DownloadState.FAILED -> {
-                StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)
-            }
-            chapter.pageCount > 0 -> {
-                AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
-            }
-            else -> {
-                AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            AppText(
+                text = chapter.name,
+                style = WristType.Label,
+                color = if (isLastRead) WristColors.AccentSoft else WristColors.Text,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(8.dp))
+            when {
+                task?.state == DownloadState.RUNNING -> {
+                    val pct = if (task.totalPages > 0) "${task.donePages}/${task.totalPages}" else "下载中"
+                    StatusBadge(pct)
+                }
+                task?.state == DownloadState.QUEUED -> {
+                    StatusBadge("排队")
+                }
+                cached -> {
+                    StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+                }
+                isLastRead -> {
+                    StatusBadge("上次")
+                }
+                task?.state == DownloadState.FAILED -> {
+                    StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)
+                }
+                chapter.pageCount > 0 -> {
+                    AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
+                }
+                else -> {
+                    AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
+                }
             }
         }
     }
@@ -547,37 +554,42 @@ private fun BatchChapterChip(
     busy: Boolean,
     onToggle: () -> Unit
 ) {
-    val shape = RoundedCornerShape(50)
     val enabled = !alreadyCached && !busy
-    Row(
+    MiuixSurface(
+        onClick = onToggle,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = 46.dp)
-            .alpha(if (enabled) 1f else 0.55f)
-            .clip(shape)
-            .background(if (checked) WristColors.AccentTint else WristColors.Surface)
-            .let { if (enabled) it.clickable(onClick = onToggle) else it }
-            .padding(horizontal = 13.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically
+            .alpha(if (enabled) 1f else 0.55f),
+        shape = SmoothRoundedCornerShape(18.dp),
+        color = if (checked) WristColors.AccentTint else MiuixTheme.colorScheme.surface
     ) {
-        MiuixCheckbox(
-            checked = checked || alreadyCached,
-            onCheckedChange = if (enabled) { _ -> onToggle() } else null,
-            enabled = enabled
-        )
-        Spacer(Modifier.width(10.dp))
-        AppText(
-            text = chapter.name,
-            style = WristType.Label,
-            color = if (checked) WristColors.AccentSoft else WristColors.Text,
-            maxLines = 1,
-            modifier = Modifier.weight(1f)
-        )
-        Spacer(Modifier.width(6.dp))
-        when {
-            alreadyCached -> StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
-            busy -> StatusBadge("下载中")
-            chapter.pageCount > 0 -> AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 13.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            MiuixCheckbox(
+                checked = checked || alreadyCached,
+                onCheckedChange = if (enabled) { _ -> onToggle() } else null,
+                enabled = enabled
+            )
+            Spacer(Modifier.width(10.dp))
+            AppText(
+                text = chapter.name,
+                style = WristType.Label,
+                color = if (checked) WristColors.AccentSoft else WristColors.Text,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(Modifier.width(6.dp))
+            when {
+                alreadyCached -> StatusBadge("已缓", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
+                busy -> StatusBadge("下载中")
+                chapter.pageCount > 0 -> AppText("${chapter.pageCount}P", style = WristType.Overline, color = WristColors.TextMuted)
+            }
         }
     }
 }

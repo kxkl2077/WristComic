@@ -45,8 +45,10 @@ import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperSwitch
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -317,24 +319,14 @@ private fun MiuixToggleCard(
 
 @Composable
 private fun TextBox(value: String, onValueChange: (String) -> Unit, placeholder: String) {
-    val shape = RoundedCornerShape(16.dp)
-    BasicTextField(
+    MiuixTextField(
         value = value,
         onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        backgroundColor = MiuixTheme.colorScheme.background,
+        cornerRadius = 16.dp,
+        label = placeholder,
         singleLine = true,
-        textStyle = WristType.Mono.copy(color = WristColors.Text, fontSize = 11.5.sp),
-        cursorBrush = SolidColor(WristColors.Accent),
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 42.dp)
-            .clip(shape)
-            .background(WristColors.Background)
-            .padding(horizontal = 12.dp, vertical = 12.dp),
-        decorationBox = { inner ->
-            Box {
-                if (value.isEmpty()) AppText(placeholder, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1)
-                inner()
-            }
-        }
+        textStyle = WristType.Mono.copy(color = WristColors.Text, fontSize = 11.5.sp)
     )
 }

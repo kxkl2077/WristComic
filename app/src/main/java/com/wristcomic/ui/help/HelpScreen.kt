@@ -29,6 +29,8 @@ import com.wristcomic.ui.components.WearPageScaffold
 import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.extra.SuperArrow
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -117,22 +119,13 @@ private fun StepLine(number: String, text: String) {
 
 @Composable
 private fun HelpDisclosure(title: String, subtitle: String, expanded: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(26.dp)
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(WristColors.Surface)
-            .clickable(onClick = onClick)
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 15.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            AppText(title, style = WristType.Label)
-            AppText(subtitle, style = WristType.Caption, color = WristColors.TextMuted)
-        }
-        AppText(if (expanded) "收起" else "展开", style = WristType.Caption, color = WristColors.AccentSoft)
+    MiuixCard(cornerRadius = 22.dp) {
+        SuperArrow(
+            title = title,
+            summary = subtitle,
+            rightText = if (expanded) "收起" else "展开",
+            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+            onClick = onClick
+        )
     }
 }

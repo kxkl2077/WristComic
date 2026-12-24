@@ -50,7 +50,8 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -172,14 +173,12 @@ private fun HistoryRow(
         }
     }
     val coverBitmap = if (entry.isOnline) remoteBitmap else localCover
-    val coverShape = RoundedCornerShape(10.dp)
+    val coverShape = SmoothRoundedCornerShape(10.dp)
 
-    MiuixCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = if (managing) onDelete else onClick),
-        cornerRadius = 22.dp,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    WristCard(
+        radius = 20.dp,
+        onClick = if (managing) onDelete else onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -234,12 +233,12 @@ private fun HistoryRow(
             }
             if (managing) {
                 Spacer(Modifier.width(8.dp))
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(WristColors.Coral),
-                    contentAlignment = Alignment.Center
+                MiuixIconButton(
+                    onClick = onDelete,
+                    backgroundColor = WristColors.Coral,
+                    cornerRadius = 16.dp,
+                    minHeight = 32.dp,
+                    minWidth = 32.dp
                 ) {
                     AppIcon(Icons.Default.Delete, Color.White, Modifier.size(16.dp))
                 }

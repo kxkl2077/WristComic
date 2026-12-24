@@ -1,8 +1,5 @@
 package com.wristcomic.ui.theme
 
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Typography
-import androidx.compose.material3.darkColorScheme as m3DarkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -146,35 +143,5 @@ fun WristComicTheme(
         dividerLine = WristColors.Divider
     )
 
-    MiuixTheme(colors = miuixColors) {
-        MaterialTheme(
-            colorScheme = m3DarkColorScheme(
-                primary = WristColors.Accent,
-                onPrimary = WristColors.OnAccent,
-                primaryContainer = WristColors.AccentTint,
-                onPrimaryContainer = WristColors.AccentSoft,
-                secondary = WristColors.Mint,
-                onSecondary = WristColors.Ink,
-                secondaryContainer = WristColors.SurfaceHigh,
-                onSecondaryContainer = WristColors.Text,
-                background = WristColors.Background,
-                onBackground = WristColors.Text,
-                surface = WristColors.Surface,
-                onSurface = WristColors.Text,
-                surfaceVariant = WristColors.SurfaceHigh,
-                onSurfaceVariant = WristColors.TextMuted,
-                outline = WristColors.Outline,
-                error = WristColors.Coral
-            ),
-            typography = Typography(
-                headlineSmall = WristType.Hero,
-                titleMedium = WristType.Title,
-                bodyMedium = WristType.Body,
-                bodySmall = WristType.Caption,
-                labelLarge = WristType.Label,
-                labelSmall = WristType.Overline
-            ),
-            content = content
-        )
-    }
+    MiuixTheme(colors = miuixColors, content = content)
 }

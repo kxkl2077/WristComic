@@ -7,6 +7,10 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -46,10 +50,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.IconButtonDefaults
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
+import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -1110,8 +1118,21 @@ fun ReaderScreen(
         }
 
         // ---------------- Transient Toast Pill ----------------
-        val enterAnim = fadeIn(animationSpec = tween(if (settings.animations) 120 else 0))
-        val exitAnim = fadeOut(animationSpec = tween(if (settings.animations) 140 else 0))
+        val animMs = if (settings.animations) 200 else 0
+        val enterAnim = fadeIn(animationSpec = tween(animMs, easing = FastOutSlowInEasing))
+        val exitAnim = fadeOut(animationSpec = tween(animMs, easing = FastOutSlowInEasing))
+        val topHudEnter = fadeIn(tween(animMs, easing = FastOutSlowInEasing)) +
+            slideInVertically(tween(animMs, easing = FastOutSlowInEasing)) { -it / 2 }
+        val topHudExit = fadeOut(tween(animMs, easing = FastOutSlowInEasing)) +
+            slideOutVertically(tween(animMs, easing = FastOutSlowInEasing)) { -it / 2 }
+        val bottomHudEnter = fadeIn(tween(animMs, easing = FastOutSlowInEasing)) +
+            slideInVertically(tween(animMs, easing = FastOutSlowInEasing)) { it / 2 }
+        val bottomHudExit = fadeOut(tween(animMs, easing = FastOutSlowInEasing)) +
+            slideOutVertically(tween(animMs, easing = FastOutSlowInEasing)) { it / 2 }
+        val sheetEnter = fadeIn(tween(animMs, easing = FastOutSlowInEasing)) +
+            scaleIn(tween(animMs, easing = FastOutSlowInEasing), initialScale = 0.94f)
+        val sheetExit = fadeOut(tween(animMs, easing = FastOutSlowInEasing)) +
+            scaleOut(tween(animMs, easing = FastOutSlowInEasing), targetScale = 0.94f)
 
         AnimatedVisibility(
             visible = toastMessage != null && !optionsOpen && !chaptersOpen,
@@ -1121,14 +1142,13 @@ fun ReaderScreen(
                 .align(Alignment.Center)
                 .padding(horizontal = 24.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(WristColors.HudSurface)
-                    .padding(horizontal = 13.dp, vertical = 6.dp)
+            MiuixSurface(
+                shape = SmoothRoundedCornerShape(16.dp),
+                color = WristColors.HudSurface
             ) {
                 AppText(
                     text = toastMessage.orEmpty(),
+                    modifier = Modifier.padding(horizontal = 13.dp, vertical = 6.dp),
                     style = WristType.Caption,
                     color = WristColors.Text,
                     maxLines = 1
@@ -1139,8 +1159,8 @@ fun ReaderScreen(
         // ---------------- Top HUD Bar ----------------
         AnimatedVisibility(
             visible = chromeVisible && !optionsOpen && !chaptersOpen,
-            enter = enterAnim,
-            exit = exitAnim,
+            enter = topHudEnter,
+            exit = topHudExit,
             modifier = Modifier.align(Alignment.TopCenter)
         ) {
             Column(
@@ -1149,29 +1169,18 @@ fun ReaderScreen(
                 verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 val topLabel = chapterNav?.chapterTitle?.takeIf { it.isNotBlank() } ?: comic.title
-                val canPick = chapterNav?.canPickChapter == true
-                Box(
-                    modifier = Modifier
-                        .width(viewportWidth * 0.56f)
-                        .clip(RoundedCornerShape(50))
-                        .background(if (canPick) WristColors.AccentTint else WristColors.HudSurface)
-                        .let { mod ->
-                            if (canPick) {
-                                mod.clickable {
-                                    bumpChromeTimer()
-                                    chaptersOpen = true
-                                }
-                            } else {
-                                mod
-                            }
-                        }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
-                    contentAlignment = Alignment.Center
+                MiuixSurface(
+                    modifier = Modifier.width(viewportWidth * 0.56f),
+                    shape = SmoothRoundedCornerShape(14.dp),
+                    color = WristColors.HudSurface
                 ) {
                     AppText(
-                        text = if (canPick) "$topLabel ▾" else topLabel,
+                        text = topLabel,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
                         style = WristType.Overline,
-                        color = if (canPick) WristColors.AccentSoft else WristColors.Text.copy(alpha = 0.9f),
+                        color = WristColors.Text.copy(alpha = 0.9f),
                         maxLines = 1,
                         textAlign = TextAlign.Center
                     )
@@ -1182,15 +1191,15 @@ fun ReaderScreen(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    FilledTonalIconButton(
+                    MiuixIconButton(
                         onClick = onBack,
                         modifier = Modifier
                             .size(36.dp)
                             .semantics { contentDescription = "返回" },
-                        colors = IconButtonDefaults.filledTonalIconButtonColors(
-                            containerColor = WristColors.HudSurface,
-                            contentColor = WristColors.Text
-                        )
+                        backgroundColor = WristColors.HudSurface,
+                        cornerRadius = 18.dp,
+                        minHeight = 36.dp,
+                        minWidth = 36.dp
                     ) {
                         AppIcon(
                             image = Icons.AutoMirrored.Filled.ArrowBack,
@@ -1207,19 +1216,20 @@ fun ReaderScreen(
                         }
                     )
 
-                    FilledTonalButton(
+                    MiuixButton(
                         onClick = {
                             bumpChromeTimer()
                             optionsOpen = true
                         },
                         modifier = Modifier
-                            .size(width = 48.dp, height = 36.dp)
+                            .size(width = 50.dp, height = 36.dp)
                             .semantics { contentDescription = "阅读选项" },
-                        shape = RoundedCornerShape(50),
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = WristColors.HudSurface,
-                            contentColor = WristColors.AccentSoft
+                        cornerRadius = 18.dp,
+                        minWidth = 50.dp,
+                        minHeight = 36.dp,
+                        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+                        colors = MiuixButtonDefaults.buttonColors(
+                            color = WristColors.HudSurface
                         )
                     ) {
                         AppText(
@@ -1233,140 +1243,146 @@ fun ReaderScreen(
             }
         }
 
-        // ---------------- Bottom HUD Card ----------------
+        // ---------------- Bottom HUD Card (Single Chapter Picker Entry) ----------------
         AnimatedVisibility(
             visible = chromeVisible && !optionsOpen && !chaptersOpen,
-            enter = enterAnim,
-            exit = exitAnim,
+            enter = bottomHudEnter,
+            exit = bottomHudExit,
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             val displayPage = scrubPreviewPage ?: page
             val hasChapterBar = chapterNav != null && (chapterNav.canPickChapter || chapterNav.hasPrev || chapterNav.hasNext)
-            Column(
+            MiuixCard(
                 modifier = Modifier
                     .padding(bottom = viewportHeight * 0.085f)
-                    .width(viewportWidth * 0.70f)
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(WristColors.HudSurface)
-                    .padding(horizontal = 9.dp, vertical = 7.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                    .width(viewportWidth * 0.72f),
+                cornerRadius = 22.dp,
+                color = WristColors.HudSurface,
+                insideMargin = PaddingValues(horizontal = 9.dp, vertical = 7.dp)
             ) {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(WristColors.SurfaceHigh)
-                            .clickable {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        MiuixIconButton(
+                            onClick = {
                                 bumpChromeTimer()
                                 goPrevious()
-                            }
-                            .semantics { contentDescription = "上一页" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AppIcon(
-                            image = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
-                            tint = WristColors.Text,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-
-                    AppText(
-                        text = if (scrubPreviewPage != null) {
-                            "跳至 ${displayPage + 1} / $pageCount"
-                        } else {
-                            "${displayPage + 1} / $pageCount"
-                        },
-                        style = WristType.Caption,
-                        color = if (scrubPreviewPage != null) WristColors.Accent else WristColors.Text,
-                        maxLines = 1
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(WristColors.SurfaceHigh)
-                            .clickable {
-                                bumpChromeTimer()
-                                goNext()
-                            }
-                            .semantics { contentDescription = "下一页" },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        AppIcon(
-                            image = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            tint = WristColors.Text,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-
-                PageScrubber(
-                    page = displayPage,
-                    pageCount = pageCount,
-                    onPreview = { target ->
-                        scrubPreviewPage = target
-                        bumpChromeTimer()
-                    },
-                    onCommit = { target ->
-                        scrubPreviewPage = null
-                        bumpChromeTimer()
-                        goToPage(target)
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (hasChapterBar && chapterNav != null) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        CompactHudChip(
-                            label = "上一话",
-                            enabled = chapterNav.hasPrev,
-                            highlight = false,
-                            onClick = {
-                                chromeVisible = false
-                                chapterNav.onPrev?.invoke()
                             },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (chapterNav.canPickChapter) {
-                            val idxLabel = if (chapterNav.currentIndex >= 0) {
-                                "选话 ${chapterNav.currentIndex + 1}/${chapterNav.chapters.size}"
-                            } else {
-                                "选话"
-                            }
-                            CompactHudChip(
-                                label = idxLabel,
-                                enabled = true,
-                                highlight = true,
-                                onClick = {
-                                    bumpChromeTimer()
-                                    chaptersOpen = true
-                                },
-                                modifier = Modifier.weight(1.25f)
+                            modifier = Modifier
+                                .size(28.dp)
+                                .semantics { contentDescription = "上一页" },
+                            backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                            cornerRadius = 14.dp,
+                            minHeight = 28.dp,
+                            minWidth = 28.dp
+                        ) {
+                            AppIcon(
+                                image = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                tint = WristColors.Text,
+                                modifier = Modifier.size(16.dp)
                             )
                         }
-                        CompactHudChip(
-                            label = "下一话",
-                            enabled = chapterNav.hasNext,
-                            highlight = false,
-                            onClick = {
-                                chromeVisible = false
-                                chapterNav.onNext?.invoke()
+
+                        AppText(
+                            text = if (scrubPreviewPage != null) {
+                                "跳至 ${displayPage + 1} / $pageCount"
+                            } else {
+                                "${displayPage + 1} / $pageCount"
                             },
-                            modifier = Modifier.weight(1f)
+                            style = WristType.Caption,
+                            color = if (scrubPreviewPage != null) WristColors.Accent else WristColors.Text,
+                            maxLines = 1
                         )
+
+                        MiuixIconButton(
+                            onClick = {
+                                bumpChromeTimer()
+                                goNext()
+                            },
+                            modifier = Modifier
+                                .size(28.dp)
+                                .semantics { contentDescription = "下一页" },
+                            backgroundColor = MiuixTheme.colorScheme.secondaryContainer,
+                            cornerRadius = 14.dp,
+                            minHeight = 28.dp,
+                            minWidth = 28.dp
+                        ) {
+                            AppIcon(
+                                image = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                tint = WristColors.Text,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+
+                    PageScrubber(
+                        page = displayPage,
+                        pageCount = pageCount,
+                        onPreview = { target ->
+                            scrubPreviewPage = target
+                            bumpChromeTimer()
+                        },
+                        onCommit = { target ->
+                            scrubPreviewPage = null
+                            bumpChromeTimer()
+                            goToPage(target)
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    if (hasChapterBar && chapterNav != null) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompactHudChip(
+                                label = "上一话",
+                                enabled = chapterNav.hasPrev,
+                                highlight = false,
+                                onClick = {
+                                    chromeVisible = false
+                                    chapterNav.onPrev?.invoke()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (chapterNav.canPickChapter) {
+                                val idxLabel = if (chapterNav.currentIndex >= 0) {
+                                    "选话 ${chapterNav.currentIndex + 1}/${chapterNav.chapters.size}"
+                                } else {
+                                    "选话"
+                                }
+                                CompactHudChip(
+                                    label = idxLabel,
+                                    enabled = true,
+                                    highlight = true,
+                                    onClick = {
+                                        bumpChromeTimer()
+                                        chaptersOpen = true
+                                    },
+                                    modifier = Modifier.weight(1.25f)
+                                )
+                            }
+                            CompactHudChip(
+                                label = "下一话",
+                                enabled = chapterNav.hasNext,
+                                highlight = false,
+                                onClick = {
+                                    chromeVisible = false
+                                    chapterNav.onNext?.invoke()
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }
@@ -1375,14 +1391,13 @@ fun ReaderScreen(
         // ---------------- Quick Reader Options Sheet ----------------
         AnimatedVisibility(
             visible = optionsOpen,
-            enter = enterAnim,
-            exit = exitAnim,
+            enter = sheetEnter,
+            exit = sheetExit,
             modifier = Modifier.fillMaxSize()
         ) {
             ReaderOptionsOverlay(
                 settings = settings,
                 activeScale = currentScaleValue(),
-                chapterNav = chapterNav,
                 onReadingModeChange = { mode ->
                     onReadingModeChange(mode)
                     showToast(if (mode == ReadingMode.CONTINUOUS) "已切换为长条连读" else "已切换为单页翻页")
@@ -1402,14 +1417,6 @@ fun ReaderScreen(
                     onReaderBackgroundChange(bg)
                     showToast("背景：${bg.label}")
                 },
-                onOpenChapters = if (chapterNav?.canPickChapter == true) {
-                    {
-                        optionsOpen = false
-                        chaptersOpen = true
-                    }
-                } else {
-                    null
-                },
                 onClose = {
                     optionsOpen = false
                     chromeVisible = false
@@ -1420,8 +1427,8 @@ fun ReaderScreen(
         // ---------------- In-Reader Chapter Picker Overlay ----------------
         AnimatedVisibility(
             visible = chaptersOpen && chapterNav?.canPickChapter == true,
-            enter = enterAnim,
-            exit = exitAnim,
+            enter = sheetEnter,
+            exit = sheetExit,
             modifier = Modifier.fillMaxSize()
         ) {
             chapterNav?.let { nav ->
@@ -1450,16 +1457,16 @@ private fun ZoomResetBadge(
     modifier: Modifier = Modifier
 ) {
     val currentScale = scaleProvider()
-    Box(
+    MiuixSurface(
+        onClick = onReset,
         modifier = modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.62f))
-            .clickable(onClick = onReset)
-            .semantics { contentDescription = "当前缩放 ${formatScale(currentScale)}，点击还原" }
-            .padding(horizontal = 10.dp, vertical = 3.dp)
+            .semantics { contentDescription = "当前缩放 ${formatScale(currentScale)}，点击还原" },
+        shape = SmoothRoundedCornerShape(14.dp),
+        color = Color.Black.copy(alpha = 0.66f)
     ) {
         AppText(
             text = "${formatScale(currentScale)} · 还原",
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
             style = WristType.Overline,
             color = WristColors.Accent,
             maxLines = 1
@@ -1474,22 +1481,23 @@ private fun ZoomCycleButton(
 ) {
     val currentScale = scaleProvider()
     val zoomed = currentScale > 1.05f
-    FilledTonalButton(
+    MiuixButton(
         onClick = onClick,
         modifier = Modifier
-            .size(width = 44.dp, height = 34.dp)
+            .size(width = 48.dp, height = 36.dp)
             .semantics { contentDescription = "切换缩放倍率" },
-        shape = RoundedCornerShape(50),
-        contentPadding = PaddingValues(horizontal = 4.dp),
-        colors = ButtonDefaults.filledTonalButtonColors(
-            containerColor = if (zoomed) WristColors.Accent else WristColors.HudSurface,
-            contentColor = if (zoomed) WristColors.OnAccent else WristColors.Text
+        cornerRadius = 18.dp,
+        minWidth = 48.dp,
+        minHeight = 36.dp,
+        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        colors = MiuixButtonDefaults.buttonColors(
+            color = if (zoomed) MiuixTheme.colorScheme.primary else WristColors.HudSurface
         )
     ) {
         AppText(
             text = formatScale(currentScale),
             style = WristType.Caption,
-            color = if (zoomed) WristColors.OnAccent else WristColors.Text,
+            color = if (zoomed) MiuixTheme.colorScheme.onPrimary else WristColors.Text,
             maxLines = 1
         )
     }
@@ -1652,13 +1660,11 @@ private fun ChapterEndFooter(
 private fun ReaderOptionsOverlay(
     settings: ReaderSettings,
     activeScale: Float,
-    chapterNav: ChapterNavigation?,
     onReadingModeChange: (ReadingMode) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
     onSelectZoom: (Float) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
-    onOpenChapters: (() -> Unit)?,
     onClose: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -1792,49 +1798,6 @@ private fun ReaderOptionsOverlay(
                 )
             }
 
-            if (chapterNav != null && (chapterNav.canPickChapter || chapterNav.hasPrev || chapterNav.hasNext)) {
-                OptionGroupLabel("切换章节")
-                if (onOpenChapters != null) {
-                    val chapterProgress = if (chapterNav.currentIndex >= 0) {
-                        "选话目录 (${chapterNav.currentIndex + 1}/${chapterNav.chapters.size})"
-                    } else {
-                        "选话目录 (${chapterNav.chapters.size} 话)"
-                    }
-                    PillButton(
-                        text = chapterProgress,
-                        selected = false,
-                        animate = false,
-                        onClick = onOpenChapters,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CompactOptionChip(
-                        label = "上一话",
-                        selected = false,
-                        enabled = chapterNav.hasPrev,
-                        onClick = {
-                            onClose()
-                            chapterNav.onPrev?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactOptionChip(
-                        label = "下一话",
-                        selected = chapterNav.hasNext,
-                        enabled = chapterNav.hasNext,
-                        onClick = {
-                            onClose()
-                            chapterNav.onNext?.invoke()
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
             Spacer(Modifier.height(2.dp))
             PillButton(
                 text = "继续阅读",
@@ -1856,28 +1819,30 @@ private fun CompactHudChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = modifier
-            .height(28.dp)
-            .clip(shape)
-            .background(
-                when {
-                    !enabled -> WristColors.SurfaceHigh.copy(alpha = 0.4f)
-                    highlight -> WristColors.Accent
-                    else -> WristColors.SurfaceHigh
-                }
-            )
-            .let { if (enabled) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
+    val bgColor = when {
+        !enabled -> MiuixTheme.colorScheme.secondaryContainer.copy(alpha = 0.4f)
+        highlight -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.secondaryContainer
+    }
+    MiuixButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(30.dp),
+        cornerRadius = 15.dp,
+        minWidth = 32.dp,
+        minHeight = 30.dp,
+        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        colors = MiuixButtonDefaults.buttonColors(
+            color = bgColor,
+            disabledColor = bgColor
+        )
     ) {
         AppText(
             text = label,
             style = WristType.Overline,
             color = when {
                 !enabled -> WristColors.TextMuted.copy(alpha = 0.45f)
-                highlight -> WristColors.OnAccent
+                highlight -> MiuixTheme.colorScheme.onPrimary
                 else -> WristColors.Text
             },
             maxLines = 1
@@ -1982,36 +1947,39 @@ private fun ChapterPickerOverlay(
             items(indexed.size, key = { indexed[it].second.id + "#" + indexed[it].first }) { pos ->
                 val (originalIdx, item) = indexed[pos]
                 val active = originalIdx == currentIndex
-                val shape = RoundedCornerShape(50)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(if (active) WristColors.AccentTint else WristColors.Surface)
-                        .clickable { onSelect(originalIdx) }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                MiuixSurface(
+                    onClick = { onSelect(originalIdx) },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = SmoothRoundedCornerShape(18.dp),
+                    color = if (active) WristColors.AccentTint else MiuixTheme.colorScheme.surface
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        AppText(
-                            text = item.title,
-                            style = WristType.Label,
-                            color = if (active) WristColors.AccentSoft else WristColors.Text,
-                            maxLines = 2
-                        )
-                        if (item.pageCount > 0) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
                             AppText(
-                                text = "${item.pageCount} 页",
-                                style = WristType.Overline,
-                                color = WristColors.TextMuted,
-                                maxLines = 1
+                                text = item.title,
+                                style = WristType.Label,
+                                color = if (active) WristColors.AccentSoft else WristColors.Text,
+                                maxLines = 2
                             )
+                            if (item.pageCount > 0) {
+                                AppText(
+                                    text = "${item.pageCount} 页",
+                                    style = WristType.Overline,
+                                    color = WristColors.TextMuted,
+                                    maxLines = 1
+                                )
+                            }
                         }
-                    }
-                    if (active) {
-                        Spacer(Modifier.width(6.dp))
-                        StatusBadge("当前")
+                        if (active) {
+                            Spacer(Modifier.width(6.dp))
+                            StatusBadge("当前")
+                        }
                     }
                 }
             }
@@ -2021,13 +1989,11 @@ private fun ChapterPickerOverlay(
 
 @Composable
 private fun OptionGroupLabel(text: String) {
-    AppText(
+    MiuixSmallTitle(
         text = text,
-        style = WristType.Overline,
-        color = WristColors.TextMuted,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 2.dp)
+        textColor = MiuixTheme.colorScheme.onBackgroundVariant,
+        insideMargin = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
+        modifier = Modifier.fillMaxWidth()
     )
 }
 
@@ -2039,27 +2005,30 @@ private fun CompactOptionChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    Box(
-        modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(50))
-            .background(
-                when {
-                    !enabled -> WristColors.Surface.copy(alpha = 0.45f)
-                    selected -> WristColors.Accent
-                    else -> WristColors.SurfaceHigh
-                }
-            )
-            .let { if (enabled) it.clickable(onClick = onClick) else it }
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
+    val bgColor = when {
+        !enabled -> MiuixTheme.colorScheme.surface.copy(alpha = 0.45f)
+        selected -> MiuixTheme.colorScheme.primary
+        else -> MiuixTheme.colorScheme.secondaryContainer
+    }
+    MiuixButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(34.dp),
+        cornerRadius = 17.dp,
+        minWidth = 36.dp,
+        minHeight = 34.dp,
+        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 4.dp),
+        colors = MiuixButtonDefaults.buttonColors(
+            color = bgColor,
+            disabledColor = bgColor
+        )
     ) {
         AppText(
             text = label,
-            style = WristType.Caption.copy(fontSize = 10.sp),
+            style = WristType.Caption.copy(fontSize = 10.5.sp),
             color = when {
                 !enabled -> WristColors.TextMuted.copy(alpha = 0.45f)
-                selected -> WristColors.OnAccent
+                selected -> MiuixTheme.colorScheme.onPrimary
                 else -> WristColors.Text
             },
             maxLines = 1

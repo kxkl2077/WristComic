@@ -4,9 +4,15 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,6 +36,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -83,6 +90,9 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val history by mainViewModel.history.collectAsStateWithLifecycle()
 
     var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
+    var navForward by remember { mutableStateOf(true) }
+    var appEntered by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { appEntered = true }
     var readerId by rememberSaveable { mutableStateOf<String?>(null) }
     // Every navigation pushes the page it left, so back always retraces the real path.
     val backStack = remember { mutableStateListOf<String>() }
@@ -103,6 +113,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
 
     fun open(routeName: String) {
         if (routeName == route) return
+        navForward = true
         backStack.add(route)
         route = routeName
     }
@@ -154,6 +165,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
 
     fun navigateBack() {
         val target = if (backStack.isNotEmpty()) backStack.removeAt(backStack.lastIndex) else ROUTE_LIBRARY
+        navForward = false
         when (route) {
             ROUTE_READER -> readerId?.let { mainViewModel.refreshProgress(it) }
             ROUTE_ONLINE_READER -> {
@@ -176,8 +188,28 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     }
 
     val readerActive = route == ROUTE_READER || route == ROUTE_ONLINE_READER
+    val launchAlpha by animateFloatAsState(
+        targetValue = if (appEntered || !settings.animations) 1f else 0f,
+        animationSpec = tween(durationMillis = if (settings.animations) 260 else 0, easing = FastOutSlowInEasing),
+        label = "launchAlpha"
+    )
+    val launchScale by animateFloatAsState(
+        targetValue = if (appEntered || !settings.animations) 1f else 0.92f,
+        animationSpec = tween(durationMillis = if (settings.animations) 320 else 0, easing = FastOutSlowInEasing),
+        label = "launchScale"
+    )
 
     WristComicTheme(accentTheme = settings.accentTheme) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(WristColors.Background)
+                .graphicsLayer {
+                    alpha = launchAlpha
+                    scaleX = launchScale
+                    scaleY = launchScale
+                }
+        ) {
         SwipeBackArea(
             enabled = !readerActive && route != ROUTE_LIBRARY,
             onBack = { navigateBack() }
@@ -185,14 +217,22 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
         AnimatedContent(
             targetState = route,
             transitionSpec = {
-                val involvesReader = targetState == ROUTE_READER ||
-                    targetState == ROUTE_ONLINE_READER ||
-                    initialState == ROUTE_READER ||
-                    initialState == ROUTE_ONLINE_READER
-                if (!settings.animations || involvesReader) {
+                if (!settings.animations) {
                     EnterTransition.None togetherWith ExitTransition.None
+                } else if (navForward) {
+                    (fadeIn(tween(240, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(280, easing = FastOutSlowInEasing)) { it / 5 } +
+                        scaleIn(tween(280, easing = FastOutSlowInEasing), initialScale = 0.94f)) togetherWith
+                        (fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(240, easing = FastOutSlowInEasing)) { -it / 8 } +
+                            scaleOut(tween(240, easing = FastOutSlowInEasing), targetScale = 0.94f))
                 } else {
-                    fadeIn(tween(110)) togetherWith fadeOut(tween(80))
+                    (fadeIn(tween(220, easing = FastOutSlowInEasing)) +
+                        slideInHorizontally(tween(260, easing = FastOutSlowInEasing)) { -it / 8 } +
+                        scaleIn(tween(260, easing = FastOutSlowInEasing), initialScale = 0.94f)) togetherWith
+                        (fadeOut(tween(180, easing = FastOutSlowInEasing)) +
+                            slideOutHorizontally(tween(260, easing = FastOutSlowInEasing)) { it / 4 } +
+                            scaleOut(tween(260, easing = FastOutSlowInEasing), targetScale = 0.92f))
                 }
             },
             label = "route"
@@ -616,7 +656,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 }
             }
         }
-    }
+        }
+        }
     }
 }
 

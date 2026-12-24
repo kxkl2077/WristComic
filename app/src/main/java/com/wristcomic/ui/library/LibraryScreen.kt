@@ -64,7 +64,8 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -310,13 +311,11 @@ private fun ContinueReadingCard(
     entry: ComicEntry,
     onClick: () -> Unit
 ) {
-    val coverShape = RoundedCornerShape(12.dp)
-    MiuixCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        cornerRadius = 22.dp,
-        insideMargin = PaddingValues(12.dp)
+    val coverShape = SmoothRoundedCornerShape(12.dp)
+    WristCard(
+        radius = 20.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(12.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -367,13 +366,11 @@ private fun HyperLibraryRow(
     onDelete: () -> Unit,
     onClick: () -> Unit
 ) {
-    val coverShape = RoundedCornerShape(11.dp)
-    MiuixCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = if (managing) onDelete else onClick),
-        cornerRadius = 22.dp,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    val coverShape = SmoothRoundedCornerShape(11.dp)
+    WristCard(
+        radius = 20.dp,
+        onClick = if (managing) onDelete else onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -421,12 +418,12 @@ private fun HyperLibraryRow(
         }
         if (managing) {
             Spacer(Modifier.width(8.dp))
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(WristColors.Coral),
-                contentAlignment = Alignment.Center
+            MiuixIconButton(
+                onClick = onDelete,
+                backgroundColor = WristColors.Coral,
+                cornerRadius = 17.dp,
+                minHeight = 34.dp,
+                minWidth = 34.dp
             ) {
                 AppIcon(Icons.Default.Delete, Color.White, Modifier.size(17.dp))
             }

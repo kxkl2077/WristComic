@@ -49,7 +49,7 @@ import com.wristcomic.ui.components.WearPageScaffold
 import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
-import top.yukonga.miuix.kmp.basic.Card as MiuixCard
+import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -204,14 +204,12 @@ private fun HyperDiscoverRow(
 ) {
     var cover by remember(item.id, item.coverUrl) { mutableStateOf<Bitmap?>(null) }
     LaunchedEffect(item.id, item.coverUrl) { cover = loadCover(item.coverUrl, 180) }
-    val coverShape = RoundedCornerShape(11.dp)
+    val coverShape = SmoothRoundedCornerShape(11.dp)
 
-    MiuixCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick),
-        cornerRadius = 22.dp,
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    WristCard(
+        radius = 20.dp,
+        onClick = onClick,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
