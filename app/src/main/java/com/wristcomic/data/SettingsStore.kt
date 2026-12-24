@@ -90,10 +90,12 @@ class SettingsStore(context: Context) {
 
     var apiBase: String
         get() {
-            if (!prefs.getBoolean(KEY_API_MIGRATED_COPY4000, false)) {
+            if (!prefs.getBoolean(KEY_API_MIGRATED_COPY5000, false)) {
                 val saved = prefs.getString(KEY_API_BASE, null)?.trim().orEmpty()
-                val editor = prefs.edit().putBoolean(KEY_API_MIGRATED_COPY4000, true)
+                val editor = prefs.edit().putBoolean(KEY_API_MIGRATED_COPY5000, true)
                 if (saved.isBlank() ||
+                    saved.equals("https://api.copy4000.com", ignoreCase = true) ||
+                    saved.equals("https://www.copy4000.com", ignoreCase = true) ||
                     saved.equals("https://api.mangacopy.com", ignoreCase = true) ||
                     saved.equals("https://www.mangacopy.com", ignoreCase = true)
                 ) {
@@ -104,7 +106,7 @@ class SettingsStore(context: Context) {
             return prefs.getString(KEY_API_BASE, null)?.takeIf { it.isNotBlank() } ?: CopyMangaApi.DEFAULT_API_BASE
         }
         set(value) = prefs.edit()
-            .putBoolean(KEY_API_MIGRATED_COPY4000, true)
+            .putBoolean(KEY_API_MIGRATED_COPY5000, true)
             .putString(KEY_API_BASE, value.trim().ifBlank { CopyMangaApi.DEFAULT_API_BASE })
             .apply()
 
@@ -118,6 +120,6 @@ class SettingsStore(context: Context) {
         const val KEY_ACCENT_THEME = "accent_theme"
         const val KEY_READER_BG = "reader_background"
         const val KEY_API_BASE = "copymanga_api_base"
-        const val KEY_API_MIGRATED_COPY4000 = "copymanga_api_migrated_copy4000"
+        const val KEY_API_MIGRATED_COPY5000 = "copymanga_api_migrated_copy5000"
     }
 }

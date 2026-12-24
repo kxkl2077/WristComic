@@ -13,7 +13,7 @@ import java.util.concurrent.TimeUnit
 class CopyMangaApiException(message: String) : Exception(message)
 
 /**
- * 拷贝漫画 (copy4000.com) v3 REST API 客户端。
+ * 拷贝漫画 (api.copy5000.com) v3 REST API 客户端。
  */
 class CopyMangaApi(apiBaseUrl: String = DEFAULT_API_BASE) {
 
@@ -297,8 +297,8 @@ class CopyMangaApi(apiBaseUrl: String = DEFAULT_API_BASE) {
     }
 
     companion object {
-        const val DEFAULT_API_BASE = "https://api.copy4000.com"
-        const val WEB_REFERER = "https://www.copy4000.com/"
+        const val DEFAULT_API_BASE = "https://api.copy5000.com"
+        const val WEB_REFERER = "https://www.copy5000.com/"
         private const val DEFAULT_GROUP = "default"
         private const val CHAPTER_BATCH_LIMIT = 500
         private const val PLATFORM = "1"
@@ -321,7 +321,8 @@ class CopyMangaApi(apiBaseUrl: String = DEFAULT_API_BASE) {
             val parsed = withScheme.toHttpUrlOrNull() ?: return withScheme
             // www.* only serves search JSON on /api/v3; full comic/chapter endpoints live on api.*.
             return when (parsed.host.lowercase()) {
-                "www.copy4000.com", "copy4000.com" -> DEFAULT_API_BASE
+                "www.copy5000.com", "copy5000.com" -> DEFAULT_API_BASE
+                "www.copy4000.com", "copy4000.com" -> "https://api.copy4000.com"
                 "www.mangacopy.com", "mangacopy.com" -> "https://api.mangacopy.com"
                 else -> withScheme
             }

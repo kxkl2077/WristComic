@@ -175,7 +175,7 @@ fun SettingsScreen(
                     AppText("接口地址", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(
-                        "默认直连 copy4000.com，可按需填写镜像或代理地址。",
+                        "默认直连 api.copy5000.com，可按需填写镜像或代理地址。",
                         style = WristType.Caption,
                         color = WristColors.TextMuted
                     )
