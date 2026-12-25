@@ -44,6 +44,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.LibraryUiState
 import com.wristcomic.data.Comic
@@ -71,6 +72,7 @@ import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 @Composable
 fun LibraryScreen(
     state: LibraryUiState,
+    listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     activeDownloadCount: Int = 0,
     onOpenComic: (Comic) -> Unit,
     onRefresh: () -> Unit,
@@ -184,7 +186,6 @@ fun LibraryScreen(
     }
 
     val featured = state.items.firstOrNull { it.hasStarted }
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
 
     WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
         item { ScreenHeader("书架") }

@@ -27,8 +27,14 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +45,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -48,15 +55,27 @@ import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.BuildConfig
 import com.wristcomic.R
+import com.wristcomic.data.remote.AppUpdater
+import com.wristcomic.data.remote.InstallLaunchResult
+import com.wristcomic.data.remote.ReleaseUpdateInfo
 import com.wristcomic.ui.components.AppIcon
 import com.wristcomic.ui.components.AppText
+import com.wristcomic.ui.components.LoadingSpinner
+import com.wristcomic.ui.components.PillButton
+import com.wristcomic.ui.components.ProgressTrack
+import com.wristcomic.ui.components.StatusBadge
 import com.wristcomic.ui.components.WearPageScaffold
+import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.utils.HorizontalDivider
 import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
+import java.io.File
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -122,12 +141,104 @@ private const val HYPER_OS_MESH_AGSL = """
     }
 """
 
+private sealed interface UpdateUiState {
+    data object Idle : UpdateUiState
+    data object Checking : UpdateUiState
+    data class UpToDate(val latestTag: String) : UpdateUiState
+    data class Available(val info: ReleaseUpdateInfo) : UpdateUiState
+    data class Downloading(val info: ReleaseUpdateInfo) : UpdateUiState
+    data class ReadyToInstall(val info: ReleaseUpdateInfo, val file: File, val hint: String) : UpdateUiState
+    data class Error(val message: String, val retryInfo: ReleaseUpdateInfo? = null) : UpdateUiState
+}
+
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
-fun AboutScreen(onBack: () -> Unit) {
+fun AboutScreen(
+    autoCheckUpdate: Boolean = false,
+    onBack: () -> Unit
+) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val deviceTitle = remember { formatDeviceTitle() }
     val androidVersion = remember { "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})" }
+
+    var updateState by remember { mutableStateOf<UpdateUiState>(UpdateUiState.Idle) }
+    var downloadedBytes by remember { mutableLongStateOf(0L) }
+    var totalBytes by remember { mutableLongStateOf(0L) }
+    var activeJob by remember { mutableStateOf<Job?>(null) }
+
+    fun triggerInstall(info: ReleaseUpdateInfo, file: File) {
+        val hint = when (val res = AppUpdater.launchApkInstaller(context, file)) {
+            InstallLaunchResult.Launched -> "已弹出安装界面，如未看到可再次点击安装"
+            InstallLaunchResult.PermissionRequested -> "请先允许「安装未知应用」，返回后再点下方安装"
+            is InstallLaunchResult.Failed -> res.message
+        }
+        updateState = UpdateUiState.ReadyToInstall(info, file, hint)
+    }
+
+    fun startCheck() {
+        activeJob?.cancel()
+        updateState = UpdateUiState.Checking
+        activeJob = scope.launch {
+            val result = AppUpdater.checkLatestRelease()
+            result.fold(
+                onSuccess = { info ->
+                    updateState = if (info.hasUpdate) {
+                        UpdateUiState.Available(info)
+                    } else {
+                        UpdateUiState.UpToDate(info.tagName.ifBlank { "v${info.versionName}" })
+                    }
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) return@fold
+                    updateState = UpdateUiState.Error(err.message ?: "检查更新失败，请检查网络")
+                }
+            )
+        }
+    }
+
+    fun startDownload(info: ReleaseUpdateInfo) {
+        activeJob?.cancel()
+        downloadedBytes = 0L
+        totalBytes = info.apkSizeBytes
+        updateState = UpdateUiState.Downloading(info)
+        activeJob = scope.launch {
+            val result = AppUpdater.downloadApk(
+                context = context,
+                info = info,
+                onProgress = { done, total ->
+                    downloadedBytes = done
+                    if (total > 0L) totalBytes = total
+                }
+            )
+            result.fold(
+                onSuccess = { file ->
+                    triggerInstall(info, file)
+                },
+                onFailure = { err ->
+                    if (err is CancellationException) {
+                        updateState = UpdateUiState.Available(info)
+                    } else {
+                        updateState = UpdateUiState.Error(
+                            message = err.message ?: "下载失败，请稍后重试",
+                            retryInfo = info
+                        )
+                    }
+                }
+            )
+        }
+    }
+
+    LaunchedEffect(autoCheckUpdate) {
+        if (autoCheckUpdate && updateState is UpdateUiState.Idle) {
+            startCheck()
+        }
+    }
+
+    DisposableEffect(Unit) {
+        onDispose { activeJob?.cancel() }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         HyperAboutAnimatedBackground(modifier = Modifier.fillMaxSize())
@@ -218,6 +329,19 @@ fun AboutScreen(onBack: () -> Unit) {
                 }
             }
 
+            // In-app update card (check -> download -> auto open APK installer)
+            item {
+                UpdateGlassCard(
+                    state = updateState,
+                    downloadedBytes = downloadedBytes,
+                    totalBytes = totalBytes,
+                    onCheck = ::startCheck,
+                    onDownload = ::startDownload,
+                    onCancelDownload = { activeJob?.cancel() },
+                    onInstall = ::triggerInstall
+                )
+            }
+
             // HyperOS-style translucent glass device info card
             item {
                 HyperGlassCard {
@@ -269,6 +393,187 @@ fun AboutScreen(onBack: () -> Unit) {
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpdateGlassCard(
+    state: UpdateUiState,
+    downloadedBytes: Long,
+    totalBytes: Long,
+    onCheck: () -> Unit,
+    onDownload: (ReleaseUpdateInfo) -> Unit,
+    onCancelDownload: () -> Unit,
+    onInstall: (ReleaseUpdateInfo, File) -> Unit
+) {
+    HyperGlassCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            AppText("软件更新", style = WristType.Label, color = Color.White)
+            when (state) {
+                is UpdateUiState.Available -> StatusBadge("有新版本")
+                is UpdateUiState.UpToDate -> StatusBadge(
+                    text = "已是最新",
+                    containerColor = WristColors.MintTint,
+                    contentColor = WristColors.Mint
+                )
+                is UpdateUiState.ReadyToInstall -> StatusBadge(
+                    text = "待安装",
+                    containerColor = WristColors.MintTint,
+                    contentColor = WristColors.Mint
+                )
+                is UpdateUiState.Downloading -> StatusBadge("下载中")
+                else -> Unit
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+
+        when (state) {
+            UpdateUiState.Idle -> {
+                AppText(
+                    text = "检查 GitHub Releases 最新版本并下载安装。",
+                    style = WristType.Caption,
+                    color = GlassMuted
+                )
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = "检查更新",
+                    selected = true,
+                    onClick = onCheck,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            UpdateUiState.Checking -> {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    LoadingSpinner(size = 18.dp)
+                    Spacer(Modifier.size(8.dp))
+                    AppText("正在检查新版本…", style = WristType.Caption, color = GlassMuted)
+                }
+            }
+
+            is UpdateUiState.UpToDate -> {
+                AppText(
+                    text = "当前 v${BuildConfig.VERSION_NAME} 已是最新版本（线上 ${state.latestTag}）。",
+                    style = WristType.Caption,
+                    color = WristColors.Mint
+                )
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = "重新检查",
+                    onClick = onCheck,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            is UpdateUiState.Available -> {
+                val sizeLabel = AppUpdater.formatSize(state.info.apkSizeBytes)
+                AppText(
+                    text = buildString {
+                        append("发现新版本 ${state.info.tagName}")
+                        if (sizeLabel.isNotBlank()) append(" · $sizeLabel")
+                    },
+                    style = WristType.Label,
+                    color = WristColors.AccentSoft
+                )
+                if (state.info.releaseNotes.isNotBlank()) {
+                    Spacer(Modifier.height(4.dp))
+                    AppText(
+                        text = state.info.releaseNotes,
+                        style = WristType.Caption,
+                        color = GlassMuted,
+                        maxLines = 6
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = "下载更新",
+                    selected = true,
+                    onClick = { onDownload(state.info) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            is UpdateUiState.Downloading -> {
+                val progress = if (totalBytes > 0L) {
+                    (downloadedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                val pct = (progress * 100f).toInt()
+                val doneLabel = AppUpdater.formatSize(downloadedBytes).ifBlank { "0 KB" }
+                val totalLabel = AppUpdater.formatSize(totalBytes)
+                AppText(
+                    text = if (totalLabel.isNotBlank()) {
+                        "正在下载 ${state.info.tagName} · $pct% ($doneLabel / $totalLabel)"
+                    } else {
+                        "正在下载 ${state.info.tagName} · $doneLabel"
+                    },
+                    style = WristType.Caption,
+                    color = GlassMuted,
+                    maxLines = 2
+                )
+                Spacer(Modifier.height(8.dp))
+                ProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth(), height = 4.dp)
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = "取消下载",
+                    danger = true,
+                    onClick = onCancelDownload,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            is UpdateUiState.ReadyToInstall -> {
+                AppText(
+                    text = "${state.info.tagName} 安装包已就绪",
+                    style = WristType.Label,
+                    color = WristColors.Mint
+                )
+                Spacer(Modifier.height(4.dp))
+                AppText(
+                    text = state.hint,
+                    style = WristType.Caption,
+                    color = GlassMuted,
+                    maxLines = 3
+                )
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = "立即安装",
+                    selected = true,
+                    onClick = { onInstall(state.info, state.file) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            is UpdateUiState.Error -> {
+                AppText(
+                    text = state.message,
+                    style = WristType.Caption,
+                    color = WristColors.Coral,
+                    maxLines = 3
+                )
+                Spacer(Modifier.height(10.dp))
+                PillButton(
+                    text = if (state.retryInfo != null) "重新下载" else "重试检查",
+                    selected = true,
+                    onClick = {
+                        val info = state.retryInfo
+                        if (info != null) onDownload(info) else onCheck()
+                    },
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
         }

@@ -59,6 +59,7 @@ fun SettingsScreen(
     apiBase: String,
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
+    onCheckUpdate: () -> Unit,
     onReadingModeChange: (ReadingMode) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
     onDirectionChange: (ReadingDirection) -> Unit,
@@ -286,6 +287,17 @@ fun SettingsScreen(
         }
 
         item { SectionHeading(title = "关于") }
+        item {
+            MiuixCard(cornerRadius = 22.dp) {
+                SuperArrow(
+                    title = "检查更新",
+                    summary = "下载并安装最新版本",
+                    rightText = "v${BuildConfig.VERSION_NAME}",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = onCheckUpdate
+                )
+            }
+        }
         item {
             MiuixCard(cornerRadius = 22.dp) {
                 SuperArrow(

@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.data.HistoryEntry
 import com.wristcomic.ui.components.AppIcon
@@ -60,6 +61,7 @@ import java.util.Locale
 @Composable
 fun HistoryScreen(
     items: List<HistoryEntry>,
+    listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     localCovers: Map<String, Bitmap?>,
     onOpenEntry: (HistoryEntry) -> Unit,
     onRemoveEntry: (String) -> Unit,
@@ -67,7 +69,6 @@ fun HistoryScreen(
     onBack: () -> Unit,
     loadRemoteCover: suspend (String, Int) -> Bitmap?
 ) {
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     var managing by remember { mutableStateOf(false) }
     var clearArmed by remember { mutableStateOf(false) }
 

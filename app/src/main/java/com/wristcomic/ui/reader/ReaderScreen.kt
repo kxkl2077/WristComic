@@ -1337,7 +1337,7 @@ fun ReaderScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (hasChapterBar && chapterNav != null) {
+                    if (hasChapterBar) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

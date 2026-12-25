@@ -25,7 +25,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.wear.compose.foundation.lazy.ScalingLazyListState
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -55,6 +58,7 @@ import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 @Composable
 fun DiscoverScreen(
     state: OnlineUiState,
+    listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     onInit: () -> Unit,
     onQueryChange: (String) -> Unit,
     onSearch: (String) -> Unit,
@@ -66,8 +70,8 @@ fun DiscoverScreen(
     onBack: () -> Unit,
     loadCover: suspend (String, Int) -> Bitmap?
 ) {
-    val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val keyboard = LocalSoftwareKeyboardController.current
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         onInit()
@@ -162,13 +166,19 @@ fun DiscoverScreen(
                 ) {
                     PillButton(
                         text = "上一页",
-                        onClick = onPreviousPage,
+                        onClick = {
+                            onPreviousPage()
+                            scope.launch { listState.scrollToItem(3) }
+                        },
                         modifier = Modifier.weight(1f),
                         enabled = state.page > 1
                     )
                     PillButton(
                         text = "下一页",
-                        onClick = onLoadMore,
+                        onClick = {
+                            onLoadMore()
+                            scope.launch { listState.scrollToItem(3) }
+                        },
                         modifier = Modifier.weight(1f),
                         selected = true,
                         enabled = state.hasMore

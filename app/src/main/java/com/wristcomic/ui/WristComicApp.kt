@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.MainViewModel
 import com.wristcomic.data.Comic
 import com.wristcomic.data.ComicKind
@@ -94,6 +95,10 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     var appEntered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { appEntered = true }
     var readerId by rememberSaveable { mutableStateOf<String?>(null) }
+    val libraryListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val discoverListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val historyListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    var aboutAutoCheckUpdate by remember { mutableStateOf(false) }
     // Every navigation pushes the page it left, so back always retraces the real path.
     val backStack = remember { mutableStateListOf<String>() }
 
@@ -241,6 +246,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 ROUTE_DISCOVER -> {
                     DiscoverScreen(
                         state = online,
+                        listState = discoverListState,
                         onInit = mainViewModel::loadPopularIfIdle,
                         onQueryChange = mainViewModel::updateQuery,
                         onSearch = { keyword -> mainViewModel.search(keyword, reset = true) },
@@ -580,7 +586,14 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         comicCount = library.items.size,
                         apiBase = apiBase,
                         onBack = { navigateBack() },
-                        onOpenAbout = { open(ROUTE_ABOUT) },
+                        onOpenAbout = {
+                            aboutAutoCheckUpdate = false
+                            open(ROUTE_ABOUT)
+                        },
+                        onCheckUpdate = {
+                            aboutAutoCheckUpdate = true
+                            open(ROUTE_ABOUT)
+                        },
                         onReadingModeChange = mainViewModel::setReadingMode,
                         onPageFitModeChange = mainViewModel::setPageFitMode,
                         onDirectionChange = mainViewModel::setDirection,
@@ -601,7 +614,13 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 }
 
                 ROUTE_ABOUT -> {
-                    AboutScreen(onBack = { navigateBack() })
+                    AboutScreen(
+                        autoCheckUpdate = aboutAutoCheckUpdate,
+                        onBack = {
+                            aboutAutoCheckUpdate = false
+                            navigateBack()
+                        }
+                    )
                 }
 
                 ROUTE_HISTORY -> {
@@ -610,6 +629,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     }
                     HistoryScreen(
                         items = history,
+                        listState = historyListState,
                         localCovers = localCoverMap,
                         onOpenEntry = { entry ->
                             if (entry.isOnline) {
@@ -637,6 +657,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     }
                     LibraryScreen(
                         state = library,
+                        listState = libraryListState,
                         activeDownloadCount = activeDownloadCount,
                         onOpenComic = { comic ->
                             mainViewModel.markOpened(comic.id)
@@ -649,7 +670,10 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         onOpenDownloads = { open(ROUTE_DOWNLOADS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },
                         onOpenHelp = { open(ROUTE_HELP) },
-                        onOpenAbout = { open(ROUTE_ABOUT) },
+                        onOpenAbout = {
+                            aboutAutoCheckUpdate = false
+                            open(ROUTE_ABOUT)
+                        },
                         onDeleteComic = { comic -> mainViewModel.deleteComic(comic) },
                         onDeleteChapter = { comic, chapter -> mainViewModel.deleteChapter(comic, chapter) }
                     )

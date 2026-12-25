@@ -158,15 +158,20 @@ def check_assets_and_archives() -> None:
     pages = sorted(list(demo.glob("*.jpg")) + list(demo.glob("*.png"))) if demo.exists() else []
     if len(pages) != 7:
         fail(f"Expected 7 demo pages, found {len(pages)} in {demo.relative_to(ROOT)}")
-    for page in pages:
-        try:
-            from PIL import Image
+    try:
+        from PIL import Image
+    except ImportError:
+        warn("Pillow is not installed; skipped demo image dimension check")
+        Image = None
 
-            with Image.open(page) as image:
-                if image.size != (900, 1350):
-                    fail(f"{page.name} is {image.size}, expected (900, 1350)")
-        except Exception as exc:  # noqa: BLE001
-            fail(f"Cannot inspect {page.name}: {exc}")
+    if Image is not None:
+        for page in pages:
+            try:
+                with Image.open(page) as image:
+                    if image.size != (900, 1350):
+                        fail(f"{page.name} is {image.size}, expected (900, 1350)")
+            except Exception as exc:  # noqa: BLE001
+                fail(f"Cannot inspect {page.name}: {exc}")
 
     sample = ROOT / "samples" / "极其猫与大肥鱼.cbz"
     if not sample.exists():
@@ -207,7 +212,8 @@ def check_gradle() -> None:
         'applicationId = "com.wristcomic"',
         "compileSdk = 34",
         "minSdk = 30",
-        'kotlinCompilerExtensionVersion = "1.5.14"',
+        'id("org.jetbrains.kotlin.plugin.compose")',
+        'top.yukonga.miuix.kmp:miuix:',
     ):
         if needle not in app_gradle:
             fail(f"app/build.gradle.kts is missing: {needle}")
