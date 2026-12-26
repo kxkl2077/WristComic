@@ -53,7 +53,7 @@
 Release APK 建议通过 GitHub Releases 分发（仓库已通过 `.gitignore` 忽略 `dist/*.apk`）：
 
 ```bash
-adb install -r "wristcomic-1.0.6-release.apk"
+adb install -r "wristcomic-1.0.6.1-release.apk"
 ```
 
 如果桌面未立即显示图标，可通过命令启动：

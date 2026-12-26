@@ -27,6 +27,8 @@ data class ReaderSettings(
     val keepScreenOn: Boolean = true,
     val showHints: Boolean = true,
     val animations: Boolean = true,
+    val haptics: Boolean = true,
+    val readerBrightness: Float = -1f,
     val accentTheme: AccentTheme = AccentTheme.GLACIER,
     val readerBackground: ReaderBackground = ReaderBackground.OLED_BLACK
 )
@@ -48,6 +50,8 @@ class SettingsStore(context: Context) {
         keepScreenOn = prefs.getBoolean(KEY_KEEP_SCREEN_ON, true),
         showHints = prefs.getBoolean(KEY_HINTS, true),
         animations = prefs.getBoolean(KEY_ANIMATIONS, true),
+        haptics = prefs.getBoolean(KEY_HAPTICS, true),
+        readerBrightness = prefs.getFloat(KEY_READER_BRIGHTNESS, -1f),
         accentTheme = runCatching {
             AccentTheme.valueOf(prefs.getString(KEY_ACCENT_THEME, null) ?: AccentTheme.GLACIER.name)
         }.getOrDefault(AccentTheme.GLACIER),
@@ -79,6 +83,14 @@ class SettingsStore(context: Context) {
     var animations: Boolean
         get() = load().animations
         set(value) = prefs.edit().putBoolean(KEY_ANIMATIONS, value).apply()
+
+    var haptics: Boolean
+        get() = load().haptics
+        set(value) = prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+
+    var readerBrightness: Float
+        get() = load().readerBrightness
+        set(value) = prefs.edit().putFloat(KEY_READER_BRIGHTNESS, value).apply()
 
     var accentTheme: AccentTheme
         get() = load().accentTheme
@@ -117,6 +129,8 @@ class SettingsStore(context: Context) {
         const val KEY_KEEP_SCREEN_ON = "keep_screen_on"
         const val KEY_HINTS = "show_hints"
         const val KEY_ANIMATIONS = "animations"
+        const val KEY_HAPTICS = "haptics"
+        const val KEY_READER_BRIGHTNESS = "reader_brightness"
         const val KEY_ACCENT_THEME = "accent_theme"
         const val KEY_READER_BG = "reader_background"
         const val KEY_API_BASE = "copymanga_api_base"

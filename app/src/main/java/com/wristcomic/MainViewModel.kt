@@ -395,6 +395,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = settingsStore.load()
     }
 
+    fun setHaptics(enabled: Boolean) {
+        settingsStore.haptics = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setReaderBrightness(brightness: Float) {
+        val clamped = if (brightness < 0f) -1f else brightness.coerceIn(0.08f, 1f)
+        settingsStore.readerBrightness = clamped
+        _settings.value = settingsStore.load()
+    }
+
     fun setAccentTheme(theme: AccentTheme) {
         settingsStore.accentTheme = theme
         _settings.value = settingsStore.load()

@@ -1,5 +1,10 @@
 package com.wristcomic.ui.reader
 
+import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
+import android.view.HapticFeedbackConstants
+import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -54,6 +59,7 @@ import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.Slider as MiuixSlider
 import top.yukonga.miuix.kmp.basic.SmallTitle as MiuixSmallTitle
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -183,6 +189,7 @@ fun ReaderScreen(
     onDirectionChange: (ReadingDirection) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit = {},
+    onReaderBrightnessChange: (Float) -> Unit = {},
     onPageChanged: (Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -239,11 +246,46 @@ fun ReaderScreen(
     var continuousPanX by remember(comic.id) { mutableFloatStateOf(0f) }
 
     var pagedImage by remember(comic.id) { mutableStateOf<CachedPage?>(null) }
+    var pagedLeftNeighbor by remember(comic.id) { mutableStateOf<CachedPage?>(null) }
+    var pagedRightNeighbor by remember(comic.id) { mutableStateOf<CachedPage?>(null) }
     var pagedLoading by remember(comic.id) { mutableStateOf(true) }
     var pagedRetryToken by remember(comic.id) { mutableIntStateOf(0) }
     var pagedScale by remember(comic.id) { mutableFloatStateOf(1f) }
     var pagedOffset by remember(comic.id) { mutableStateOf(Offset.Zero) }
     var horizontalDragOffset by remember(comic.id) { mutableFloatStateOf(0f) }
+
+    val view = LocalView.current
+    val activityWindow = remember(view) { view.context.findActivity()?.window }
+    val latestHaptics by rememberUpdatedState(settings.haptics)
+    fun hapticTick() {
+        if (latestHaptics) {
+            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
+    }
+
+    // Apply independent reader window brightness and restore system default on exit.
+    DisposableEffect(activityWindow) {
+        val prevBrightness = activityWindow?.attributes?.screenBrightness
+            ?: WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        onDispose {
+            activityWindow?.let { win ->
+                val lp = win.attributes
+                lp.screenBrightness = prevBrightness
+                win.attributes = lp
+            }
+        }
+    }
+    LaunchedEffect(activityWindow, settings.readerBrightness) {
+        activityWindow?.let { win ->
+            val lp = win.attributes
+            lp.screenBrightness = if (settings.readerBrightness < 0f) {
+                WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+            } else {
+                settings.readerBrightness.coerceIn(0.08f, 1f)
+            }
+            win.attributes = lp
+        }
+    }
 
     var containerSize by remember { mutableStateOf(IntSize.Zero) }
     var rotaryAccumulator by remember { mutableFloatStateOf(0f) }
@@ -277,7 +319,6 @@ fun ReaderScreen(
         chromeInteractionTick += 1
     }
 
-    val view = LocalView.current
     DisposableEffect(settings.keepScreenOn) {
         view.keepScreenOn = settings.keepScreenOn
         onDispose { view.keepScreenOn = false }
@@ -526,6 +567,7 @@ fun ReaderScreen(
         fun currentScaleValue(): Float = if (continuous) continuousScale else pagedScale
 
         fun setZoomPreset(target: Float) {
+            hapticTick()
             if (continuous) {
                 val clamped = target.coerceIn(1f, 4f)
                 animateContinuousTransform(clamped, if (clamped <= 1.02f) 0f else continuousPanX)
@@ -550,7 +592,10 @@ fun ReaderScreen(
         fun goToPage(target: Int) {
             val safe = target.coerceIn(0, pageCount - 1)
             val jump = abs(safe - page)
-            if (safe != page) page = safe
+            if (safe != page) {
+                hapticTick()
+                page = safe
+            }
             if (continuous) {
                 scrollContinuousTo(safe, animated = jump <= 2)
             }
@@ -595,39 +640,36 @@ fun ReaderScreen(
             chromeVisible = false
             swipeAnimJob?.cancel()
             swipeAnimJob = scope.launch {
+                val preloaded = PageCache.getCachedPage(comic.id, targetPage, targetWidth)
+                    ?: withContext(Dispatchers.IO) {
+                        PageCache.loadPage(source, comic.id, targetPage, targetWidth)
+                    }
+                if (fingerDirection > 0f && pagedLeftNeighbor == null && preloaded != null) {
+                    pagedLeftNeighbor = preloaded
+                } else if (fingerDirection < 0f && pagedRightNeighbor == null && preloaded != null) {
+                    pagedRightNeighbor = preloaded
+                }
                 if (settings.animations) {
                     animate(
                         initialValue = horizontalDragOffset,
                         targetValue = fingerDirection * width,
-                        animationSpec = tween(durationMillis = 100, easing = FastOutSlowInEasing)
+                        animationSpec = tween(durationMillis = 190, easing = FastOutSlowInEasing)
                     ) { value, _ -> horizontalDragOffset = value }
                 }
-                val nextPage = PageCache.getCachedPage(comic.id, targetPage, targetWidth)
-                    ?: withContext(Dispatchers.IO) {
-                        PageCache.loadPage(source, comic.id, targetPage, targetWidth)
-                    }
-                if (nextPage != null) {
-                    pagedImage = nextPage
+                if (preloaded != null) {
+                    pagedImage = preloaded
                     pagedLoading = false
                 }
                 pagedScale = 1f
-                pagedOffset = initialPagedOffsetFor(nextPage)
+                pagedOffset = initialPagedOffsetFor(preloaded)
+                horizontalDragOffset = 0f
+                hapticTick()
                 page = targetPage
-                if (settings.animations) {
-                    horizontalDragOffset = -fingerDirection * width
-                    animate(
-                        initialValue = horizontalDragOffset,
-                        targetValue = 0f,
-                        animationSpec = tween(durationMillis = 120, easing = FastOutSlowInEasing)
-                    ) { value, _ -> horizontalDragOffset = value }
-                } else {
-                    horizontalDragOffset = 0f
-                }
             }
         }
 
-        // Load current paged image immediately; debounce background prefetch so fast flinging stays silky
-        LaunchedEffect(page, targetWidth, continuous, pagedRetryToken, comic.id) {
+        // Load current paged image and immediate left/right neighbors so horizontal swiping is 100% seamless
+        LaunchedEffect(page, targetWidth, continuous, pagedRetryToken, comic.id, isRtl) {
             if (!continuous) {
                 val cached = PageCache.getCachedPage(comic.id, page, targetWidth)
                 if (cached != null) {
@@ -640,6 +682,25 @@ fun ReaderScreen(
                     }
                     pagedImage = loaded
                     pagedLoading = false
+                }
+
+                val leftIdx = if (isRtl) page + 1 else page - 1
+                val rightIdx = if (isRtl) page - 1 else page + 1
+                pagedLeftNeighbor = if (leftIdx in 0 until pageCount) {
+                    PageCache.getCachedPage(comic.id, leftIdx, targetWidth)
+                        ?: withContext(Dispatchers.IO) {
+                            PageCache.loadPage(source, comic.id, leftIdx, targetWidth)
+                        }
+                } else {
+                    null
+                }
+                pagedRightNeighbor = if (rightIdx in 0 until pageCount) {
+                    PageCache.getCachedPage(comic.id, rightIdx, targetWidth)
+                        ?: withContext(Dispatchers.IO) {
+                            PageCache.loadPage(source, comic.id, rightIdx, targetWidth)
+                        }
+                } else {
+                    null
                 }
             }
 
@@ -1013,6 +1074,84 @@ fun ReaderScreen(
                         )
                     }
             ) {
+                val pageSpanPx = if (containerSize.width > 0) {
+                    containerSize.width.toFloat()
+                } else {
+                    with(density) { viewportWidth.toPx() }
+                }
+
+                // Seamless left neighbor attached flush to the left edge during rightward drag
+                val leftPage = pagedLeftNeighbor
+                if (horizontalDragOffset > 0.5f && leftPage != null) {
+                    val leftBase = computePagedBaseSize(
+                        leftPage,
+                        pageSpanPx,
+                        with(density) { viewportHeight.toPx() },
+                        fitWidth
+                    )
+                    val leftInitOff = initialPagedOffsetFor(leftPage)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = horizontalDragOffset - pageSpanPx
+                                translationY = leftInitOff.y
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val mod = if (leftBase.width > 0f && leftBase.height > 0f) {
+                            with(density) {
+                                Modifier.requiredSize(leftBase.width.toDp(), leftBase.height.toDp())
+                            }
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Image(
+                            bitmap = leftPage.imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            filterQuality = FilterQuality.Low,
+                            modifier = mod
+                        )
+                    }
+                }
+
+                // Seamless right neighbor attached flush to the right edge during leftward drag
+                val rightPage = pagedRightNeighbor
+                if (horizontalDragOffset < -0.5f && rightPage != null) {
+                    val rightBase = computePagedBaseSize(
+                        rightPage,
+                        pageSpanPx,
+                        with(density) { viewportHeight.toPx() },
+                        fitWidth
+                    )
+                    val rightInitOff = initialPagedOffsetFor(rightPage)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                translationX = horizontalDragOffset + pageSpanPx
+                                translationY = rightInitOff.y
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val mod = if (rightBase.width > 0f && rightBase.height > 0f) {
+                            with(density) {
+                                Modifier.requiredSize(rightBase.width.toDp(), rightBase.height.toDp())
+                            }
+                        } else {
+                            Modifier.fillMaxSize()
+                        }
+                        Image(
+                            bitmap = rightPage.imageBitmap,
+                            contentDescription = null,
+                            contentScale = ContentScale.FillBounds,
+                            filterQuality = FilterQuality.Low,
+                            modifier = mod
+                        )
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -1326,6 +1465,7 @@ fun ReaderScreen(
                         page = displayPage,
                         pageCount = pageCount,
                         onPreview = { target ->
+                            if (scrubPreviewPage != target) hapticTick()
                             scrubPreviewPage = target
                             bumpChromeTimer()
                         },
@@ -1414,8 +1554,12 @@ fun ReaderScreen(
                     setZoomPreset(zoom)
                 },
                 onReaderBackgroundChange = { bg ->
+                    hapticTick()
                     onReaderBackgroundChange(bg)
                     showToast("背景：${bg.label}")
+                },
+                onReaderBrightnessChange = { level ->
+                    onReaderBrightnessChange(level)
                 },
                 onClose = {
                     optionsOpen = false
@@ -1665,6 +1809,7 @@ private fun ReaderOptionsOverlay(
     onDirectionChange: (ReadingDirection) -> Unit,
     onSelectZoom: (Float) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
+    onReaderBrightnessChange: (Float) -> Unit,
     onClose: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -1772,6 +1917,35 @@ private fun ReaderOptionsOverlay(
                     modifier = Modifier.weight(1f)
                 )
             }
+
+            OptionGroupLabel("画面亮度")
+            val isSystemBrightness = settings.readerBrightness < 0f
+            val sliderBrightness = if (isSystemBrightness) 0.55f else settings.readerBrightness.coerceIn(0.08f, 1f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                AppText(
+                    text = if (isSystemBrightness) "跟随系统" else "独立亮度 ${(sliderBrightness * 100).roundToInt()}%",
+                    style = WristType.Caption,
+                    color = WristColors.TextSecondary,
+                    maxLines = 1
+                )
+                CompactOptionChip(
+                    label = "跟随系统",
+                    selected = isSystemBrightness,
+                    onClick = { onReaderBrightnessChange(-1f) },
+                    modifier = Modifier.width(64.dp)
+                )
+            }
+            MiuixSlider(
+                progress = sliderBrightness,
+                onProgressChange = { value ->
+                    onReaderBrightnessChange(value.coerceIn(0.08f, 1f))
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
 
             OptionGroupLabel("画面缩放")
             Row(
@@ -2133,4 +2307,10 @@ private fun PageScrubber(
             )
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

@@ -1,5 +1,6 @@
 package com.wristcomic.ui.settings
 
+import android.view.HapticFeedbackConstants
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
@@ -66,6 +68,7 @@ fun SettingsScreen(
     onKeepScreenOnChange: (Boolean) -> Unit,
     onShowHintsChange: (Boolean) -> Unit,
     onAnimationsChange: (Boolean) -> Unit,
+    onHapticsChange: (Boolean) -> Unit,
     onAccentThemeChange: (AccentTheme) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onApiBaseChange: (String) -> Unit,
@@ -135,6 +138,7 @@ fun SettingsScreen(
                 title = "长条连读",
                 summary = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
                 checked = settings.readingMode == ReadingMode.CONTINUOUS,
+                hapticsEnabled = settings.haptics,
                 onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
             )
         }
@@ -143,6 +147,7 @@ fun SettingsScreen(
                 title = "单页撑满宽度",
                 summary = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
                 checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
+                hapticsEnabled = settings.haptics,
                 onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
             )
         }
@@ -151,12 +156,14 @@ fun SettingsScreen(
                 title = "从右向左翻页",
                 summary = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
                 checked = settings.direction == ReadingDirection.RTL,
+                hapticsEnabled = settings.haptics,
                 onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
             )
         }
-        item { MiuixToggleCard("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, onKeepScreenOnChange) }
-        item { MiuixToggleCard("操作提示", "显示阅读手势提示", settings.showHints, onShowHintsChange) }
-        item { MiuixToggleCard("过渡动画", "页面与按钮动效", settings.animations, onAnimationsChange) }
+        item { MiuixToggleCard("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, settings.haptics, onKeepScreenOnChange) }
+        item { MiuixToggleCard("操作提示", "显示阅读手势提示", settings.showHints, settings.haptics, onShowHintsChange) }
+        item { MiuixToggleCard("过渡动画", "页面与按钮动效", settings.animations, settings.haptics, onAnimationsChange) }
+        item { MiuixToggleCard("触感反馈", "翻页与操作线性微震", settings.haptics, settings.haptics, onHapticsChange) }
 
         item { SectionHeading(title = "在线源与存储") }
         item {
@@ -316,14 +323,21 @@ private fun MiuixToggleCard(
     title: String,
     summary: String,
     checked: Boolean,
+    hapticsEnabled: Boolean = true,
     onCheckedChange: (Boolean) -> Unit
 ) {
+    val view = LocalView.current
     MiuixCard(cornerRadius = 22.dp) {
         SuperSwitch(
             title = title,
             summary = summary,
             checked = checked,
-            onCheckedChange = onCheckedChange,
+            onCheckedChange = { next ->
+                if (hapticsEnabled) {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                }
+                onCheckedChange(next)
+            },
             insideMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
         )
     }

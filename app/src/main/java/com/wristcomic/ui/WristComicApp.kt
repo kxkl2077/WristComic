@@ -421,6 +421,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 onDirectionChange = mainViewModel::setDirection,
                                 onPageFitModeChange = mainViewModel::setPageFitMode,
                                 onReaderBackgroundChange = mainViewModel::setReaderBackground,
+                                onReaderBrightnessChange = mainViewModel::setReaderBrightness,
                                 onPageChanged = { page ->
                                     mainViewModel.savePage("online:$onlineChapterId", page)
                                     mainViewModel.recordOnlineHistory(
@@ -563,6 +564,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     onDirectionChange = mainViewModel::setDirection,
                                     onPageFitModeChange = mainViewModel::setPageFitMode,
                                     onReaderBackgroundChange = mainViewModel::setReaderBackground,
+                                    onReaderBrightnessChange = mainViewModel::setReaderBrightness,
                                     onPageChanged = { page ->
                                         mainViewModel.savePage(activeSourceKey, page)
                                         mainViewModel.recordLocalHistory(
@@ -600,6 +602,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         onKeepScreenOnChange = mainViewModel::setKeepScreenOn,
                         onShowHintsChange = mainViewModel::setShowHints,
                         onAnimationsChange = mainViewModel::setAnimations,
+                        onHapticsChange = mainViewModel::setHaptics,
                         onAccentThemeChange = mainViewModel::setAccentTheme,
                         onReaderBackgroundChange = mainViewModel::setReaderBackground,
                         onApiBaseChange = mainViewModel::setApiBase,
