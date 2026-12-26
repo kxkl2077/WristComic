@@ -1,25 +1,27 @@
 package com.wristcomic.ui.library
 
-import androidx.activity.compose.BackHandler
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
@@ -31,6 +33,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -40,7 +44,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
@@ -50,7 +59,6 @@ import com.wristcomic.LibraryUiState
 import com.wristcomic.data.Comic
 import com.wristcomic.data.ComicChapter
 import com.wristcomic.data.ComicEntry
-import com.wristcomic.data.ComicKind
 import com.wristcomic.ui.components.AppIcon
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.CircleDockAction
@@ -65,7 +73,6 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.launch
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 @OptIn(ExperimentalWearFoundationApi::class)
@@ -83,108 +90,9 @@ fun LibraryScreen(
     onOpenHelp: () -> Unit,
     onOpenAbout: () -> Unit,
     onDeleteComic: suspend (Comic) -> String?,
-    onDeleteChapter: suspend (Comic, ComicChapter) -> String?
+    onDeleteChapter: suspend (Comic, ComicChapter) -> String? = { _, _ -> null }
 ) {
-    var managing by remember { mutableStateOf(false) }
-    var pendingDelete by remember { mutableStateOf<ComicEntry?>(null) }
-    var deleting by remember { mutableStateOf(false) }
     var deleteError by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope()
-
-    BackHandler(enabled = managing || pendingDelete != null) {
-        if (!deleting) {
-            if (pendingDelete != null) pendingDelete = null else managing = false
-        }
-    }
-
-    val selectedEntry = pendingDelete
-    if (selectedEntry != null) {
-        val selected = selectedEntry.comic
-        val lastChapter = remember(selected, selectedEntry.lastChapterId) {
-            selected.chapters.firstOrNull { it.id == selectedEntry.lastChapterId }
-                ?: selected.chapters.firstOrNull()
-        }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(WristColors.Background)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 22.dp, vertical = 30.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            AppText(
-                text = if (deleting) "正在删除…" else "删除漫画",
-                style = WristType.Title,
-                textAlign = TextAlign.Center
-            )
-            AppText(
-                text = selected.title,
-                style = WristType.Label,
-                color = WristColors.AccentSoft,
-                maxLines = 2,
-                textAlign = TextAlign.Center
-            )
-            val detailText = when {
-                selected.kind == ComicKind.DEMO -> "从书架移除示例，刷新后也会保持移除。"
-                selected.isMultiChapter -> "共 ${selected.chapterCount} 个本地章节，可仅删当前话或整本删除。"
-                else -> "将删除本地文件及阅读进度，删除后需重新导入或下载。"
-            }
-            AppText(
-                text = detailText,
-                style = WristType.Caption,
-                color = WristColors.TextMuted,
-                textAlign = TextAlign.Center
-            )
-            deleteError?.let {
-                AppText(it, style = WristType.Caption, color = WristColors.Coral, textAlign = TextAlign.Center)
-            }
-            if (deleting) {
-                LoadingSpinner()
-            } else {
-                if (selected.isMultiChapter && lastChapter != null) {
-                    PillButton(
-                        text = "仅删「${lastChapter.title.take(6)}」",
-                        onClick = {
-                            deleting = true
-                            deleteError = null
-                            scope.launch {
-                                try {
-                                    val error = onDeleteChapter(selected, lastChapter)
-                                    if (error == null) pendingDelete = null else deleteError = error
-                                } finally {
-                                    deleting = false
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        tinted = true
-                    )
-                }
-                PillButton(
-                    text = if (selected.isMultiChapter) "删除整本 (${selected.chapterCount} 话)" else "确认删除",
-                    onClick = {
-                        deleting = true
-                        deleteError = null
-                        scope.launch {
-                            try {
-                                val error = onDeleteComic(selected)
-                                if (error == null) pendingDelete = null else deleteError = error
-                            } finally {
-                                deleting = false
-                            }
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    selected = true,
-                    danger = true
-                )
-                PillButton("取消", { pendingDelete = null }, Modifier.fillMaxWidth())
-            }
-        }
-        return
-    }
-
     val featured = state.items.firstOrNull { it.hasStarted }
 
     WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
@@ -212,7 +120,7 @@ fun LibraryScreen(
             }
         }
 
-        if (featured != null && !managing) {
+        if (featured != null) {
             item(key = "continue:${featured.comic.id}") {
                 ContinueReadingCard(
                     entry = featured,
@@ -223,11 +131,17 @@ fun LibraryScreen(
 
         item {
             SectionHeading(
-                title = if (managing) "点选右侧删除" else "全部漫画 · ${state.items.size}",
-                trailing = if (state.items.isNotEmpty()) (if (managing) "完成" else "管理") else "",
-                onTrailingClick = if (state.items.isNotEmpty()) ({ managing = !managing }) else null,
-                trailingHighlight = managing
+                title = "全部漫画 · ${state.items.size}",
+                trailing = if (state.items.isNotEmpty()) "左滑删除" else ""
             )
+        }
+
+        deleteError?.let { msg ->
+            item {
+                WristCard {
+                    AppText(msg, style = WristType.Caption, color = WristColors.Coral, maxLines = 3)
+                }
+            }
         }
 
         if (state.isLoading && state.items.isEmpty()) {
@@ -252,14 +166,15 @@ fun LibraryScreen(
 
         items(state.items.size, key = { state.items[it].comic.id }) { index ->
             val entry = state.items[index]
-            HyperLibraryRow(
+            SwipeToDeleteLibraryRow(
                 entry = entry,
-                managing = managing,
+                onClick = { onOpenComic(entry.comic) },
                 onDelete = {
                     deleteError = null
-                    pendingDelete = entry
-                },
-                onClick = { onOpenComic(entry.comic) }
+                    val err = onDeleteComic(entry.comic)
+                    if (err != null) deleteError = err
+                    err == null
+                }
             )
         }
 
@@ -322,113 +237,249 @@ private fun ContinueReadingCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-        Box(
-            modifier = Modifier
-                .size(46.dp, 62.dp)
-                .clip(coverShape)
-                .background(WristColors.SurfaceHigh),
-            contentAlignment = Alignment.Center
-        ) {
-            val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
-            if (cover != null) {
-                Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.Accent)
-            }
-        }
-        Spacer(Modifier.width(12.dp))
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(46.dp, 62.dp)
+                    .clip(coverShape)
+                    .background(WristColors.SurfaceHigh),
+                contentAlignment = Alignment.Center
             ) {
-                AppText("继续阅读", style = WristType.Overline, color = WristColors.AccentSoft)
-                AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
+                val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
+                if (cover != null) {
+                    Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                } else {
+                    AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.Accent)
+                }
             }
-            AppText(entry.comic.title, style = WristType.Label, maxLines = 1)
-            val sub = if (!entry.lastChapterTitle.isNullOrBlank()) {
-                "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
-            } else {
-                "第 ${entry.lastPage + 1} / ${entry.lastChapterPageCount} 页"
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppText("继续阅读", style = WristType.Overline, color = WristColors.AccentSoft)
+                    AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
+                }
+                AppText(entry.comic.title, style = WristType.Label, maxLines = 1)
+                val sub = if (!entry.lastChapterTitle.isNullOrBlank()) {
+                    "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
+                } else {
+                    "第 ${entry.lastPage + 1} / ${entry.lastChapterPageCount} 页"
+                }
+                AppText(sub, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 3.dp)
             }
-            AppText(sub, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
-            Spacer(Modifier.height(2.dp))
-            ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 3.dp)
-        }
         }
     }
 }
 
+/**
+ * Swipe right-to-left to progressively reveal the red delete layer until it fills the entire card,
+ * triggering immediate full-comic deletion on release (or full swipe).
+ */
 @Composable
-private fun HyperLibraryRow(
+private fun SwipeToDeleteLibraryRow(
     entry: ComicEntry,
-    managing: Boolean,
-    onDelete: () -> Unit,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    onDelete: suspend () -> Boolean
 ) {
+    val scope = rememberCoroutineScope()
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val cardShape = SmoothRoundedCornerShape(20.dp)
     val coverShape = SmoothRoundedCornerShape(11.dp)
-    WristCard(
-        radius = 20.dp,
-        onClick = if (managing) onDelete else onClick,
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+
+    var cardWidthPx by remember { mutableIntStateOf(0) }
+    var dragOffsetPx by remember(entry.comic.id) { mutableFloatStateOf(0f) }
+    var deleting by remember(entry.comic.id) { mutableStateOf(false) }
+    var armedHapticFired by remember(entry.comic.id) { mutableStateOf(false) }
+
+    val widthF = cardWidthPx.toFloat().coerceAtLeast(1f)
+    val revealPx = (-dragOffsetPx).coerceIn(0f, widthF)
+    val revealFraction = (revealPx / widthF).coerceIn(0f, 1f)
+    val deleteThreshold = 0.62f
+    val isArmed = revealFraction >= deleteThreshold
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .onSizeChanged { cardWidthPx = it.width }
+            .clip(cardShape)
+            .pointerInput(entry.comic.id, deleting) {
+                if (deleting) return@pointerInput
+                detectHorizontalDragGestures(
+                    onDragStart = {
+                        armedHapticFired = false
+                    },
+                    onHorizontalDrag = { change, dragAmount ->
+                        val next = (dragOffsetPx + dragAmount).coerceIn(-widthF, 0f)
+                        if (dragOffsetPx < 0f || dragAmount < 0f) {
+                            change.consume()
+                            dragOffsetPx = next
+                            val frac = (-next / widthF).coerceIn(0f, 1f)
+                            if (frac >= deleteThreshold && !armedHapticFired) {
+                                armedHapticFired = true
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            } else if (frac < deleteThreshold - 0.06f && armedHapticFired) {
+                                armedHapticFired = false
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        scope.launch {
+                            animate(
+                                initialValue = dragOffsetPx,
+                                targetValue = 0f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessMediumLow
+                                )
+                            ) { v, _ -> dragOffsetPx = v }
+                        }
+                    },
+                    onDragEnd = {
+                        val shouldDelete = (-dragOffsetPx / widthF) >= deleteThreshold
+                        scope.launch {
+                            if (shouldDelete) {
+                                deleting = true
+                                animate(
+                                    initialValue = dragOffsetPx,
+                                    targetValue = -widthF,
+                                    animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing)
+                                ) { v, _ -> dragOffsetPx = v }
+                                val ok = onDelete()
+                                if (!ok) {
+                                    deleting = false
+                                    animate(
+                                        initialValue = dragOffsetPx,
+                                        targetValue = 0f,
+                                        animationSpec = spring(
+                                            dampingRatio = Spring.DampingRatioNoBouncy,
+                                            stiffness = Spring.StiffnessMediumLow
+                                        )
+                                    ) { v, _ -> dragOffsetPx = v }
+                                }
+                            } else {
+                                animate(
+                                    initialValue = dragOffsetPx,
+                                    targetValue = 0f,
+                                    animationSpec = spring(
+                                        dampingRatio = Spring.DampingRatioNoBouncy,
+                                        stiffness = Spring.StiffnessMediumLow
+                                    )
+                                ) { v, _ -> dragOffsetPx = v }
+                            }
+                        }
+                    }
+                )
+            }
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
+        // Single seamless solid coral background so the card's rounded right corners blend cleanly with zero seam
+        if (revealPx > 1f || deleting) {
+            val revealWidthDp = with(density) { revealPx.toDp() }
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(WristColors.Coral)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .fillMaxHeight()
+                        .width(revealWidthDp.coerceAtLeast(36.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (deleting) {
+                        LoadingSpinner(color = Color.White, size = 22.dp)
+                    } else {
+                        val iconScale = (0.75f + 0.45f * revealFraction).coerceIn(0.75f, 1.25f)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier.graphicsLayer {
+                                alpha = (revealFraction * 2.2f).coerceIn(0f, 1f)
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            }
+                        ) {
+                            AppIcon(Icons.Default.Delete, Color.White, Modifier.size(22.dp))
+                            if (revealFraction > 0.32f) {
+                                AppText(
+                                    text = if (isArmed) "松手删除" else "删除",
+                                    style = WristType.Overline,
+                                    color = Color.White,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Foreground Miuix comic card sliding smoothly left
         Box(
             modifier = Modifier
-                .size(42.dp, 56.dp)
-                .clip(coverShape)
-                .background(WristColors.SurfaceHigh),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .graphicsLayer {
+                    translationX = dragOffsetPx
+                }
         ) {
-            val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
-            if (cover != null) {
-                Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            } else {
-                AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.TextMuted)
-            }
-        }
-        Spacer(Modifier.width(11.dp))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AppText(entry.comic.title, style = WristType.Label, maxLines = 2)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            WristCard(
+                radius = 20.dp,
+                onClick = {
+                    if (!deleting && dragOffsetPx > -4f) onClick()
+                },
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
-                if (entry.comic.chapters.isNotEmpty()) {
-                    StatusBadge("${entry.comic.chapterCount}话")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp, 56.dp)
+                            .clip(coverShape)
+                            .background(WristColors.SurfaceHigh),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
+                        if (cover != null) {
+                            Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                        } else {
+                            AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.TextMuted)
+                        }
+                    }
+                    Spacer(Modifier.width(11.dp))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        AppText(entry.comic.title, style = WristType.Label, maxLines = 2)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            if (entry.comic.chapters.isNotEmpty()) {
+                                StatusBadge("${entry.comic.chapterCount}话")
+                            }
+                            val meta = when {
+                                entry.hasStarted && !entry.lastChapterTitle.isNullOrBlank() ->
+                                    "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
+                                entry.hasStarted ->
+                                    "${entry.lastPage + 1}/${entry.lastChapterPageCount} 页"
+                                entry.comic.chapters.isNotEmpty() ->
+                                    "未读"
+                                else ->
+                                    "${entry.comic.pageCount} 页"
+                            }
+                            AppText(meta, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
+                        }
+                        if (entry.hasStarted) {
+                            ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 2.5.dp)
+                        }
+                    }
                 }
-                val meta = when {
-                    entry.hasStarted && !entry.lastChapterTitle.isNullOrBlank() ->
-                        "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
-                    entry.hasStarted ->
-                        "${entry.lastPage + 1}/${entry.lastChapterPageCount} 页"
-                    entry.comic.chapters.isNotEmpty() ->
-                        "未读"
-                    else ->
-                        "${entry.comic.pageCount} 页"
-                }
-                AppText(meta, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
             }
-            if (entry.hasStarted) {
-                ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 2.5.dp)
-            }
-        }
-        if (managing) {
-            Spacer(Modifier.width(8.dp))
-            MiuixIconButton(
-                onClick = onDelete,
-                backgroundColor = WristColors.Coral,
-                cornerRadius = 17.dp,
-                minHeight = 34.dp,
-                minWidth = 34.dp
-            ) {
-                AppIcon(Icons.Default.Delete, Color.White, Modifier.size(17.dp))
-            }
-        }
         }
     }
 }

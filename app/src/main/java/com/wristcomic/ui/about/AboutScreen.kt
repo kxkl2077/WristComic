@@ -177,11 +177,21 @@ fun AboutScreen(
         updateState = UpdateUiState.ReadyToInstall(info, file, hint)
     }
 
+    fun cancelAndReset() {
+        val job = activeJob
+        activeJob = null
+        job?.cancel()
+        downloadedBytes = 0L
+        totalBytes = 0L
+        updateState = UpdateUiState.Idle
+    }
+
     fun startCheck() {
         activeJob?.cancel()
         updateState = UpdateUiState.Checking
         activeJob = scope.launch {
             val result = AppUpdater.checkLatestRelease()
+            if (activeJob == null) return@launch
             result.fold(
                 onSuccess = { info ->
                     updateState = if (info.hasUpdate) {
@@ -208,17 +218,20 @@ fun AboutScreen(
                 context = context,
                 info = info,
                 onProgress = { done, total ->
-                    downloadedBytes = done
-                    if (total > 0L) totalBytes = total
+                    if (activeJob != null) {
+                        downloadedBytes = done
+                        if (total > 0L) totalBytes = total
+                    }
                 }
             )
+            if (activeJob == null) return@launch
             result.fold(
                 onSuccess = { file ->
                     triggerInstall(info, file)
                 },
                 onFailure = { err ->
                     if (err is CancellationException) {
-                        updateState = UpdateUiState.Available(info)
+                        updateState = UpdateUiState.Idle
                     } else {
                         updateState = UpdateUiState.Error(
                             message = err.message ?: "下载失败，请稍后重试",
@@ -337,7 +350,7 @@ fun AboutScreen(
                     totalBytes = totalBytes,
                     onCheck = ::startCheck,
                     onDownload = ::startDownload,
-                    onCancelDownload = { activeJob?.cancel() },
+                    onCancel = ::cancelAndReset,
                     onInstall = ::triggerInstall
                 )
             }
@@ -406,7 +419,7 @@ private fun UpdateGlassCard(
     totalBytes: Long,
     onCheck: () -> Unit,
     onDownload: (ReleaseUpdateInfo) -> Unit,
-    onCancelDownload: () -> Unit,
+    onCancel: () -> Unit,
     onInstall: (ReleaseUpdateInfo, File) -> Unit
 ) {
     HyperGlassCard {
@@ -498,12 +511,22 @@ private fun UpdateGlassCard(
                     )
                 }
                 Spacer(Modifier.height(10.dp))
-                PillButton(
-                    text = "下载更新",
-                    selected = true,
-                    onClick = { onDownload(state.info) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillButton(
+                        text = "取消",
+                        onClick = onCancel,
+                        modifier = Modifier.weight(0.75f)
+                    )
+                    PillButton(
+                        text = "下载更新",
+                        selected = true,
+                        onClick = { onDownload(state.info) },
+                        modifier = Modifier.weight(1.25f)
+                    )
+                }
             }
 
             is UpdateUiState.Downloading -> {
@@ -531,7 +554,7 @@ private fun UpdateGlassCard(
                 PillButton(
                     text = "取消下载",
                     danger = true,
-                    onClick = onCancelDownload,
+                    onClick = onCancel,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -550,12 +573,22 @@ private fun UpdateGlassCard(
                     maxLines = 3
                 )
                 Spacer(Modifier.height(10.dp))
-                PillButton(
-                    text = "立即安装",
-                    selected = true,
-                    onClick = { onInstall(state.info, state.file) },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillButton(
+                        text = "取消",
+                        onClick = onCancel,
+                        modifier = Modifier.weight(0.75f)
+                    )
+                    PillButton(
+                        text = "立即安装",
+                        selected = true,
+                        onClick = { onInstall(state.info, state.file) },
+                        modifier = Modifier.weight(1.25f)
+                    )
+                }
             }
 
             is UpdateUiState.Error -> {
@@ -566,15 +599,25 @@ private fun UpdateGlassCard(
                     maxLines = 3
                 )
                 Spacer(Modifier.height(10.dp))
-                PillButton(
-                    text = if (state.retryInfo != null) "重新下载" else "重试检查",
-                    selected = true,
-                    onClick = {
-                        val info = state.retryInfo
-                        if (info != null) onDownload(info) else onCheck()
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillButton(
+                        text = "取消",
+                        onClick = onCancel,
+                        modifier = Modifier.weight(0.75f)
+                    )
+                    PillButton(
+                        text = if (state.retryInfo != null) "重试下载" else "重试检查",
+                        selected = true,
+                        onClick = {
+                            val info = state.retryInfo
+                            if (info != null) onDownload(info) else onCheck()
+                        },
+                        modifier = Modifier.weight(1.25f)
+                    )
+                }
             }
         }
     }

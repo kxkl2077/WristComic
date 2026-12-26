@@ -9,6 +9,7 @@ import androidx.core.content.FileProvider
 import com.wristcomic.BuildConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -123,33 +124,40 @@ object AppUpdater {
                 .build()
 
             val call = CopyMangaApi.sharedClient.newCall(request)
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    error("下载失败（HTTP ${response.code}）")
-                }
-                val body = response.body ?: error("安装包响应为空")
-                val total = body.contentLength().takeIf { it > 0L } ?: info.apkSizeBytes
-                var downloaded = 0L
-                var lastEmitAt = 0L
+            val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                if (cause != null) call.cancel()
+            }
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("下载失败（HTTP ${response.code}）")
+                    }
+                    val body = response.body ?: error("安装包响应为空")
+                    val total = body.contentLength().takeIf { it > 0L } ?: info.apkSizeBytes
+                    var downloaded = 0L
+                    var lastEmitAt = 0L
 
-                body.byteStream().use { input ->
-                    FileOutputStream(partFile).use { output ->
-                        val buffer = ByteArray(16 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmitAt >= 120L || (total > 0L && downloaded >= total)) {
-                                lastEmitAt = now
-                                onProgress(downloaded, total)
+                    body.byteStream().use { input ->
+                        FileOutputStream(partFile).use { output ->
+                            val buffer = ByteArray(16 * 1024)
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = input.read(buffer)
+                                if (read < 0) break
+                                output.write(buffer, 0, read)
+                                downloaded += read
+                                val now = System.currentTimeMillis()
+                                if (now - lastEmitAt >= 120L || (total > 0L && downloaded >= total)) {
+                                    lastEmitAt = now
+                                    onProgress(downloaded, total)
+                                }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
                 }
+            } finally {
+                cancelHandle?.dispose()
             }
 
             if (targetFile.exists()) targetFile.delete()
@@ -163,6 +171,9 @@ object AppUpdater {
             throw ce
         } catch (t: Throwable) {
             partFile.delete()
+            if (currentCoroutineContext()[Job]?.isCancelled == true) {
+                throw CancellationException("Download cancelled", t)
+            }
             Result.failure(t)
         }
     }
