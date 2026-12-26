@@ -27,8 +27,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -104,6 +106,7 @@ fun AppText(
     MiuixText(
         text = text,
         modifier = modifier,
+        color = color,
         style = style.copy(color = color, textAlign = textAlign),
         maxLines = maxLines,
         overflow = TextOverflow.Ellipsis
@@ -170,8 +173,9 @@ fun WearPageScaffold(
     content: ScalingLazyListScope.() -> Unit
 ) {
     val isRound = LocalConfiguration.current.isScreenRound
-    val sidePad = if (isRound) 16.dp else 10.dp
-    val topPad = if (showClock) 30.dp else 18.dp
+    val showWatchClock = showClock && isRound
+    val sidePad = if (isRound) 16.dp else 14.dp
+    val topPad = if (showWatchClock) 30.dp else 12.dp
     val scope = rememberCoroutineScope()
     val focusRequester = remember { FocusRequester() }
     val transparentBg = backgroundColor.alpha == 0f
@@ -215,6 +219,7 @@ fun WearPageScaffold(
         modifier = modifier
             .fillMaxSize()
             .background(backgroundColor)
+            .let { if (!isRound) it.statusBarsPadding().navigationBarsPadding() else it }
     ) {
         ScalingLazyColumn(
             state = listState,
@@ -228,8 +233,8 @@ fun WearPageScaffold(
                 .focusable(),
             autoCentering = null,
             scalingParams = ScalingLazyColumnDefaults.scalingParams(
-                edgeScale = 0.76f,
-                edgeAlpha = 0.55f,
+                edgeScale = if (isRound) 0.76f else 1f,
+                edgeAlpha = if (isRound) 0.55f else 1f,
                 minElementHeight = 0.2f,
                 maxElementHeight = 0.7f
             ),
@@ -244,7 +249,7 @@ fun WearPageScaffold(
             content = content
         )
 
-        if (showClock) {
+        if (showWatchClock) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -394,22 +399,22 @@ fun PillButton(
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
-        cornerRadius = 22.dp,
-        minWidth = 44.dp,
-        minHeight = 42.dp,
+        cornerRadius = 20.dp,
+        minWidth = 40.dp,
+        minHeight = 40.dp,
         colors = MiuixButtonDefaults.buttonColors(
             color = bgColor,
             disabledColor = bgColor.copy(alpha = 0.38f)
         ),
-        insideMargin = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 8.dp)
     ) {
         if (icon != null) {
-            AppIcon(icon, contentColor, Modifier.size(16.dp))
-            Spacer(Modifier.width(5.dp))
+            AppIcon(icon, contentColor, Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
         }
         AppText(
             text = text,
-            style = WristType.Label,
+            style = WristType.Label.copy(fontSize = 12.5.sp),
             color = if (enabled) contentColor else contentColor.copy(alpha = 0.45f),
             maxLines = 1
         )

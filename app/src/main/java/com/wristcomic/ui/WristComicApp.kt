@@ -592,6 +592,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             aboutAutoCheckUpdate = false
                             open(ROUTE_ABOUT)
                         },
+                        onOpenHelp = { open(ROUTE_HELP) },
                         onCheckUpdate = {
                             aboutAutoCheckUpdate = true
                             open(ROUTE_ABOUT)

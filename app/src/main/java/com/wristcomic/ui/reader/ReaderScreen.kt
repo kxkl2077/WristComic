@@ -1394,10 +1394,10 @@ fun ReaderScreen(
             MiuixCard(
                 modifier = Modifier
                     .padding(bottom = viewportHeight * 0.085f)
-                    .width(viewportWidth * 0.72f),
+                    .width(viewportWidth * 0.76f),
                 cornerRadius = 22.dp,
                 color = WristColors.HudSurface,
-                insideMargin = PaddingValues(horizontal = 9.dp, vertical = 7.dp)
+                insideMargin = PaddingValues(horizontal = 7.dp, vertical = 7.dp)
             ) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -1482,18 +1482,19 @@ fun ReaderScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 2.dp),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             CompactHudChip(
-                                label = "上一话",
+                                label = "上话",
                                 enabled = chapterNav.hasPrev,
                                 highlight = false,
                                 onClick = {
+                                    hapticTick()
                                     chromeVisible = false
                                     chapterNav.onPrev?.invoke()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.85f)
                             )
                             if (chapterNav.canPickChapter) {
                                 val idxLabel = if (chapterNav.currentIndex >= 0) {
@@ -1506,21 +1507,23 @@ fun ReaderScreen(
                                     enabled = true,
                                     highlight = true,
                                     onClick = {
+                                        hapticTick()
                                         bumpChromeTimer()
                                         chaptersOpen = true
                                     },
-                                    modifier = Modifier.weight(1.25f)
+                                    modifier = Modifier.weight(1.55f)
                                 )
                             }
                             CompactHudChip(
-                                label = "下一话",
+                                label = "下话",
                                 enabled = chapterNav.hasNext,
                                 highlight = false,
                                 onClick = {
+                                    hapticTick()
                                     chromeVisible = false
                                     chapterNav.onNext?.invoke()
                                 },
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier.weight(0.85f)
                             )
                         }
                     }
@@ -2003,9 +2006,9 @@ private fun CompactHudChip(
         enabled = enabled,
         modifier = modifier.height(30.dp),
         cornerRadius = 15.dp,
-        minWidth = 32.dp,
+        minWidth = 28.dp,
         minHeight = 30.dp,
-        insideMargin = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+        insideMargin = PaddingValues(horizontal = 3.dp, vertical = 2.dp),
         colors = MiuixButtonDefaults.buttonColors(
             color = bgColor,
             disabledColor = bgColor
@@ -2013,7 +2016,7 @@ private fun CompactHudChip(
     ) {
         AppText(
             text = label,
-            style = WristType.Overline,
+            style = WristType.Overline.copy(fontSize = 9.5.sp, lineHeight = 12.sp),
             color = when {
                 !enabled -> WristColors.TextMuted.copy(alpha = 0.45f)
                 highlight -> MiuixTheme.colorScheme.onPrimary

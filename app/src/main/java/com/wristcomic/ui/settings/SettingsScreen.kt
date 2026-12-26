@@ -46,11 +46,14 @@ import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Card as MiuixCard
 import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.extra.SuperArrow
 import top.yukonga.miuix.kmp.extra.SuperSwitch
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.utils.HorizontalDivider
 
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
@@ -61,6 +64,7 @@ fun SettingsScreen(
     apiBase: String,
     onBack: () -> Unit,
     onOpenAbout: () -> Unit,
+    onOpenHelp: () -> Unit,
     onCheckUpdate: () -> Unit,
     onReadingModeChange: (ReadingMode) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
@@ -97,15 +101,15 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "外观") }
         item {
-            WristCard(radius = 22.dp, contentPadding = PaddingValues(12.dp)) {
+            WristCard(radius = 22.dp, contentPadding = PaddingValues(11.dp)) {
                 AppText("强调色", style = WristType.Label)
                 Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     AccentTheme.entries.forEach { preset ->
-                        PillButton(
+                        CompactSettingChip(
                             text = preset.label,
                             selected = settings.accentTheme == preset,
                             onClick = { onAccentThemeChange(preset) },
@@ -121,7 +125,7 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     ReaderBackground.entries.forEach { bg ->
-                        PillButton(
+                        CompactSettingChip(
                             text = bg.label,
                             selected = settings.readerBackground == bg,
                             onClick = { onReaderBackgroundChange(bg) },
@@ -134,36 +138,40 @@ fun SettingsScreen(
 
         item { SectionHeading(title = "阅读") }
         item {
-            MiuixToggleCard(
-                title = "长条连读",
-                summary = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
-                checked = settings.readingMode == ReadingMode.CONTINUOUS,
-                hapticsEnabled = settings.haptics,
-                onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
-            )
+            MiuixCard(cornerRadius = 22.dp) {
+                MiuixToggleRow(
+                    title = "长条连读",
+                    summary = if (settings.readingMode == ReadingMode.CONTINUOUS) "上下连续滚动" else "当前单页翻页",
+                    checked = settings.readingMode == ReadingMode.CONTINUOUS,
+                    hapticsEnabled = settings.haptics,
+                    onCheckedChange = { onReadingModeChange(if (it) ReadingMode.CONTINUOUS else ReadingMode.PAGED) }
+                )
+                SettingsDivider()
+                MiuixToggleRow(
+                    title = "单页撑满宽度",
+                    summary = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
+                    checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
+                    hapticsEnabled = settings.haptics,
+                    onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
+                )
+                SettingsDivider()
+                MiuixToggleRow(
+                    title = "从右向左翻页",
+                    summary = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
+                    checked = settings.direction == ReadingDirection.RTL,
+                    hapticsEnabled = settings.haptics,
+                    onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
+                )
+                SettingsDivider()
+                MiuixToggleRow("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, settings.haptics, onKeepScreenOnChange)
+                SettingsDivider()
+                MiuixToggleRow("操作提示", "显示阅读手势提示", settings.showHints, settings.haptics, onShowHintsChange)
+                SettingsDivider()
+                MiuixToggleRow("过渡动画", "页面与按钮动效", settings.animations, settings.haptics, onAnimationsChange)
+                SettingsDivider()
+                MiuixToggleRow("触感反馈", "翻页与操作线性微震", settings.haptics, settings.haptics, onHapticsChange)
+            }
         }
-        item {
-            MiuixToggleCard(
-                title = "单页撑满宽度",
-                summary = if (settings.pageFitMode == PageFitMode.FIT_WIDTH) "文字更大，可上下滑动" else "适应整屏显示",
-                checked = settings.pageFitMode == PageFitMode.FIT_WIDTH,
-                hapticsEnabled = settings.haptics,
-                onCheckedChange = { onPageFitModeChange(if (it) PageFitMode.FIT_WIDTH else PageFitMode.FIT_SCREEN) }
-            )
-        }
-        item {
-            MiuixToggleCard(
-                title = "从右向左翻页",
-                summary = if (settings.direction == ReadingDirection.RTL) "日漫顺序" else "从左向右",
-                checked = settings.direction == ReadingDirection.RTL,
-                hapticsEnabled = settings.haptics,
-                onCheckedChange = { onDirectionChange(if (it) ReadingDirection.RTL else ReadingDirection.LTR) }
-            )
-        }
-        item { MiuixToggleCard("屏幕常亮", "阅读时保持亮屏", settings.keepScreenOn, settings.haptics, onKeepScreenOnChange) }
-        item { MiuixToggleCard("操作提示", "显示阅读手势提示", settings.showHints, settings.haptics, onShowHintsChange) }
-        item { MiuixToggleCard("过渡动画", "页面与按钮动效", settings.animations, settings.haptics, onAnimationsChange) }
-        item { MiuixToggleCard("触感反馈", "翻页与操作线性微震", settings.haptics, settings.haptics, onHapticsChange) }
 
         item { SectionHeading(title = "在线源与存储") }
         item {
@@ -174,6 +182,14 @@ fun SettingsScreen(
                     rightText = if (connectionExpanded) "收起" else "展开",
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     onClick = { connectionExpanded = !connectionExpanded }
+                )
+                SettingsDivider()
+                SuperArrow(
+                    title = "本地存储",
+                    summary = "$comicCount 本漫画",
+                    rightText = if (storageExpanded) "收起" else "展开",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = { storageExpanded = !storageExpanded }
                 )
             }
         }
@@ -192,38 +208,41 @@ fun SettingsScreen(
                 }
             }
             item {
-                PillButton(
-                    text = "保存接口地址",
-                    selected = true,
+                Row(
                     modifier = Modifier.fillMaxWidth(),
-                    animate = settings.animations,
-                    onClick = {
-                        onApiBaseChange(apiField)
-                        testResult = null
-                    }
-                )
-            }
-            item {
-                PillButton(
-                    text = if (testingConnection) "正在测试…" else "测试连接",
-                    tinted = true,
-                    enabled = !testingConnection,
-                    modifier = Modifier.fillMaxWidth(),
-                    animate = settings.animations,
-                    onClick = {
-                        onApiBaseChange(apiField)
-                        testingConnection = true
-                        testResult = null
-                        scope.launch {
-                            val result = onTestConnection()
-                            testResult = result.fold(
-                                onSuccess = { ms -> true to "连接正常 · ${ms}ms" },
-                                onFailure = { err -> false to (err.message ?: "连接失败") }
-                            )
-                            testingConnection = false
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    PillButton(
+                        text = "保存地址",
+                        selected = true,
+                        modifier = Modifier.weight(1f),
+                        animate = settings.animations,
+                        onClick = {
+                            onApiBaseChange(apiField)
+                            testResult = null
                         }
-                    }
-                )
+                    )
+                    PillButton(
+                        text = if (testingConnection) "测试中…" else "测试连接",
+                        tinted = true,
+                        enabled = !testingConnection,
+                        modifier = Modifier.weight(1f),
+                        animate = settings.animations,
+                        onClick = {
+                            onApiBaseChange(apiField)
+                            testingConnection = true
+                            testResult = null
+                            scope.launch {
+                                val result = onTestConnection()
+                                testResult = result.fold(
+                                    onSuccess = { ms -> true to "连接正常 · ${ms}ms" },
+                                    onFailure = { err -> false to (err.message ?: "连接失败") }
+                                )
+                                testingConnection = false
+                            }
+                        }
+                    )
+                }
             }
             testResult?.let { (ok, msg) ->
                 item {
@@ -246,18 +265,6 @@ fun SettingsScreen(
                         onResetApiBase()
                         testResult = null
                     }
-                )
-            }
-        }
-
-        item {
-            MiuixCard(cornerRadius = 22.dp) {
-                SuperArrow(
-                    title = "本地存储",
-                    summary = "$comicCount 本漫画",
-                    rightText = if (storageExpanded) "收起" else "展开",
-                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    onClick = { storageExpanded = !storageExpanded }
                 )
             }
         }
@@ -293,9 +300,16 @@ fun SettingsScreen(
             }
         }
 
-        item { SectionHeading(title = "关于") }
+        item { SectionHeading(title = "更多") }
         item {
             MiuixCard(cornerRadius = 22.dp) {
+                SuperArrow(
+                    title = "使用帮助",
+                    summary = "阅读手势与导入说明",
+                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    onClick = onOpenHelp
+                )
+                SettingsDivider()
                 SuperArrow(
                     title = "检查更新",
                     summary = "下载并安装最新版本",
@@ -303,10 +317,7 @@ fun SettingsScreen(
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     onClick = onCheckUpdate
                 )
-            }
-        }
-        item {
-            MiuixCard(cornerRadius = 22.dp) {
+                SettingsDivider()
                 SuperArrow(
                     title = "关于腕上漫画",
                     rightText = "v${BuildConfig.VERSION_NAME}",
@@ -319,7 +330,34 @@ fun SettingsScreen(
 }
 
 @Composable
-private fun MiuixToggleCard(
+private fun CompactSettingChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (selected) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer
+    val fgColor = if (selected) MiuixTheme.colorScheme.onPrimary else MiuixTheme.colorScheme.onSecondaryContainer
+    MiuixButton(
+        onClick = onClick,
+        modifier = modifier,
+        cornerRadius = 18.dp,
+        minWidth = 32.dp,
+        minHeight = 36.dp,
+        colors = MiuixButtonDefaults.buttonColors(color = bgColor),
+        insideMargin = PaddingValues(horizontal = 4.dp, vertical = 7.dp)
+    ) {
+        AppText(
+            text = text,
+            style = WristType.Caption.copy(fontSize = 11.sp),
+            color = fgColor,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun MiuixToggleRow(
     title: String,
     summary: String,
     checked: Boolean,
@@ -327,20 +365,29 @@ private fun MiuixToggleCard(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val view = LocalView.current
-    MiuixCard(cornerRadius = 22.dp) {
-        SuperSwitch(
-            title = title,
-            summary = summary,
-            checked = checked,
-            onCheckedChange = { next ->
-                if (hapticsEnabled) {
-                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                }
-                onCheckedChange(next)
-            },
-            insideMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
-        )
-    }
+    SuperSwitch(
+        title = title,
+        summary = summary,
+        checked = checked,
+        onCheckedChange = { next ->
+            if (hapticsEnabled) {
+                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+            }
+            onCheckedChange(next)
+        },
+        insideMargin = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
+    )
+}
+
+@Composable
+private fun SettingsDivider() {
+    HorizontalDivider(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp),
+        thickness = 0.5.dp,
+        color = MiuixTheme.colorScheme.dividerLine
+    )
 }
 
 @Composable

@@ -80,9 +80,9 @@ fun DiscoverScreen(
     WearPageScaffold(
         modifier = Modifier.imePadding(),
         listState = listState,
-        itemSpacing = 8.dp
+        itemSpacing = 6.dp
     ) {
-        item { ScreenHeader("发现", "拷贝漫画", onBack = onBack) }
+        item { ScreenHeader("发现", onBack = onBack) }
         item {
             SearchField(
                 value = state.query,

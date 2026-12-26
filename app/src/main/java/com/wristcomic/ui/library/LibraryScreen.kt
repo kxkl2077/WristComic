@@ -94,6 +94,10 @@ fun LibraryScreen(
 ) {
     var deleteError by remember { mutableStateOf<String?>(null) }
     val featured = state.items.firstOrNull { it.hasStarted }
+    val remainingItems = remember(state.items, featured) {
+        if (featured == null) state.items
+        else state.items.filterNot { it.comic.id == featured.comic.id }
+    }
 
     WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
         item { ScreenHeader("书架") }
@@ -101,7 +105,7 @@ fun LibraryScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PillButton(
@@ -120,27 +124,42 @@ fun LibraryScreen(
             }
         }
 
-        if (featured != null) {
-            item(key = "continue:${featured.comic.id}") {
-                ContinueReadingCard(
-                    entry = featured,
-                    onClick = { onOpenComic(featured.comic) }
-                )
-            }
-        }
-
-        item {
-            SectionHeading(
-                title = "全部漫画 · ${state.items.size}",
-                trailing = if (state.items.isNotEmpty()) "左滑删除" else ""
-            )
-        }
-
         deleteError?.let { msg ->
             item {
                 WristCard {
                     AppText(msg, style = WristType.Caption, color = WristColors.Coral, maxLines = 3)
                 }
+            }
+        }
+
+        if (featured != null) {
+            item {
+                SectionHeading(
+                    title = "继续阅读",
+                    trailing = "左滑删除"
+                )
+            }
+            item(key = "continue:${featured.comic.id}") {
+                SwipeToDeleteLibraryRow(
+                    entry = featured,
+                    highlightContinue = true,
+                    onClick = { onOpenComic(featured.comic) },
+                    onDelete = {
+                        deleteError = null
+                        val err = onDeleteComic(featured.comic)
+                        if (err != null) deleteError = err
+                        err == null
+                    }
+                )
+            }
+        }
+
+        if (remainingItems.isNotEmpty() || (featured == null && state.items.isNotEmpty())) {
+            item {
+                SectionHeading(
+                    title = if (featured != null) "其他漫画 · ${remainingItems.size}" else "全部漫画 · ${state.items.size}",
+                    trailing = if (featured == null) "左滑删除" else ""
+                )
             }
         }
 
@@ -164,10 +183,11 @@ fun LibraryScreen(
             }
         }
 
-        items(state.items.size, key = { state.items[it].comic.id }) { index ->
-            val entry = state.items[index]
+        items(remainingItems.size, key = { remainingItems[it].comic.id }) { index ->
+            val entry = remainingItems[index]
             SwipeToDeleteLibraryRow(
                 entry = entry,
+                highlightContinue = false,
                 onClick = { onOpenComic(entry.comic) },
                 onDelete = {
                     deleteError = null
@@ -199,77 +219,26 @@ fun LibraryScreen(
         }
 
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically
+            WristCard(
+                radius = 22.dp,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                modifier = Modifier.padding(top = 4.dp)
             ) {
-                CircleDockAction(
-                    icon = Icons.AutoMirrored.Filled.List,
-                    label = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
-                    onClick = onOpenDownloads,
-                    badgeDot = activeDownloadCount > 0
-                )
-                CircleDockAction(Icons.Default.Settings, "设置", onOpenSettings)
-                CircleDockAction(Icons.Default.Info, "关于", onOpenAbout)
-                CircleDockAction(Icons.Default.Refresh, "刷新", onRefresh)
-            }
-        }
-
-        item {
-            PillButton("使用帮助", onOpenHelp, Modifier.fillMaxWidth())
-        }
-    }
-}
-
-@Composable
-private fun ContinueReadingCard(
-    entry: ComicEntry,
-    onClick: () -> Unit
-) {
-    val coverShape = SmoothRoundedCornerShape(12.dp)
-    WristCard(
-        radius = 20.dp,
-        onClick = onClick,
-        contentPadding = PaddingValues(12.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(46.dp, 62.dp)
-                    .clip(coverShape)
-                    .background(WristColors.SurfaceHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                val cover = remember(entry.cover) { entry.cover?.asImageBitmap() }
-                if (cover != null) {
-                    Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                } else {
-                    AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.Accent)
-                }
-            }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    AppText("继续阅读", style = WristType.Overline, color = WristColors.AccentSoft)
-                    AppIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, WristColors.TextMuted, Modifier.size(16.dp))
+                    CircleDockAction(
+                        icon = Icons.AutoMirrored.Filled.List,
+                        label = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
+                        onClick = onOpenDownloads,
+                        badgeDot = activeDownloadCount > 0
+                    )
+                    CircleDockAction(Icons.Default.Settings, "设置", onOpenSettings)
+                    CircleDockAction(Icons.Default.Info, "关于", onOpenAbout)
+                    CircleDockAction(Icons.Default.Refresh, "刷新", onRefresh)
                 }
-                AppText(entry.comic.title, style = WristType.Label, maxLines = 1)
-                val sub = if (!entry.lastChapterTitle.isNullOrBlank()) {
-                    "${entry.lastChapterTitle} · ${entry.lastPage + 1}/${entry.lastChapterPageCount}"
-                } else {
-                    "第 ${entry.lastPage + 1} / ${entry.lastChapterPageCount} 页"
-                }
-                AppText(sub, style = WristType.Overline, color = WristColors.TextMuted, maxLines = 1)
-                Spacer(Modifier.height(2.dp))
-                ProgressTrack(entry.progress, Modifier.fillMaxWidth(), height = 3.dp)
             }
         }
     }
@@ -282,6 +251,7 @@ private fun ContinueReadingCard(
 @Composable
 private fun SwipeToDeleteLibraryRow(
     entry: ComicEntry,
+    highlightContinue: Boolean = false,
     onClick: () -> Unit,
     onDelete: suspend () -> Boolean
 ) {
@@ -440,7 +410,7 @@ private fun SwipeToDeleteLibraryRow(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(42.dp, 56.dp)
+                            .size(if (highlightContinue) 46.dp else 42.dp, if (highlightContinue) 62.dp else 56.dp)
                             .clip(coverShape)
                             .background(WristColors.SurfaceHigh),
                         contentAlignment = Alignment.Center
@@ -449,12 +419,35 @@ private fun SwipeToDeleteLibraryRow(
                         if (cover != null) {
                             Image(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                         } else {
-                            AppText(entry.comic.title.take(1), style = WristType.Title, color = WristColors.TextMuted)
+                            AppText(
+                                entry.comic.title.take(1),
+                                style = WristType.Title,
+                                color = if (highlightContinue) WristColors.Accent else WristColors.TextMuted
+                            )
                         }
                     }
                     Spacer(Modifier.width(11.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        AppText(entry.comic.title, style = WristType.Label, maxLines = 2)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            AppText(
+                                text = entry.comic.title,
+                                style = WristType.Label,
+                                maxLines = if (highlightContinue) 1 else 2,
+                                modifier = Modifier.weight(1f)
+                            )
+                            if (highlightContinue) {
+                                Spacer(Modifier.width(4.dp))
+                                AppIcon(
+                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    WristColors.AccentSoft,
+                                    Modifier.size(16.dp)
+                                )
+                            }
+                        }
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)

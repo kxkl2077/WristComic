@@ -277,7 +277,7 @@ fun AlbumScreen(
         }
     }
 
-    WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
+    WearPageScaffold(listState = listState, itemSpacing = 6.dp) {
         item { ScreenHeader(title = "作品详情", onBack = onBack) }
 
         if (state.albumLoading) {
@@ -499,8 +499,8 @@ private fun ChapterChipRow(
         onClick = onClick,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp),
-        shape = SmoothRoundedCornerShape(18.dp),
+            .heightIn(min = 44.dp),
+        shape = SmoothRoundedCornerShape(16.dp),
         color = if (isLastRead) WristColors.AccentTint else MiuixTheme.colorScheme.surface
     ) {
         Row(
@@ -560,9 +560,9 @@ private fun BatchChapterChip(
         enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = 46.dp)
+            .heightIn(min = 44.dp)
             .alpha(if (enabled) 1f else 0.55f),
-        shape = SmoothRoundedCornerShape(18.dp),
+        shape = SmoothRoundedCornerShape(16.dp),
         color = if (checked) WristColors.AccentTint else MiuixTheme.colorScheme.surface
     ) {
         Row(
