@@ -1,39 +1,125 @@
+<div align="center">
+
+<img src="docs/icon-512.png" width="96" height="96" alt="WristComic Icon" />
+
 # 腕上漫画 · WristComic
 
-专为 **Wear OS 3.0+ 圆形表盘** 打造的漫画阅读器：支持本地 CBZ / ZIP / 多章节图片文件夹离线阅读，同时直连拷贝漫画实现热门浏览、关键词搜索、在线阅读与批量缓存下载。
+**专为 Wear OS 3.0+ 圆形手表打造的纯 Miuix 漫画阅读器**
 
-## 核心特性
+支持本地 `CBZ / ZIP / 多章节文件夹` 离线阅读，直连拷贝漫画在线浏览、批量缓存与应用内一键更新
 
-- **Wear OS 圆形表盘专属设计**
-  - 全面采用 **Miuix** 组件库：纯黑 OLED 画布、连续曲率平滑圆角卡片（`#1C1C1E`/`#2C2C2E`）、实心澎湃蓝主色（内置 **澎湃蓝 / 翡翠绿 / 极简白** 三套强调色）与统一交互反馈；
-  - 支持应用启动入场动效、全页面方向性平滑过渡动画（含阅读器）与左边缘右滑返回实时跟手反馈；
-  - 发现/搜索页、书架与历史页打开详情或阅读器后返回自动保持原滚动位置，不再弹回顶部；
-  - 顶部固定表盘时间与边缘渐隐，右侧内置中性白灰表圈弧形滚动条；
-  - 全局列表与阅读器选话浮层均支持**旋转表冠**顺滑滚动；
-  - 书架与发现页采用高可读性全宽大圆角卡片，封面、书名与阅读进度一目了然。
-- **书架按漫画聚合 & 阅读器内换章**
-  - 同一本漫画的多个章节自动合并为书架上的一本书，不再一章占一格；
-  - 下载章节按 `Comics/<作品名>/<章节名>/` 分层保存，并自动缓存作品封面 `cover.*`；同时兼容旧版平铺目录与手动导入的多章节文件夹；
-  - 阅读器内置 `ScalingLazyColumn` **选话目录**与**上一话 / 下一话**快捷切换，记住每本漫画上次读到的章节与页码；
-  - 在线作品详情页支持**续读上次阅读的章节**并高亮标记 `上次`。
-- **作品详情批量缓存 & 可取消下载队列**
-  - 作品详情页提供统一的**「缓存」**入口，点击进入多选页面勾选章节（支持一键「全选未缓 / 全选本段」、**「从上次往后选」**、长连载 **30 话分段切换**、正倒序切换、自动跳过已缓存章节）；
-  - 后台限流并发下载（最多同时 2 话），离线下载页支持**单任务取消**与**全部取消**。
-- **沉浸式阅读器**
-  - 支持**长条连读**与**单页翻页**（含日漫从右向左、单页撑满宽度）；
-  - 支持**纯黑 OLED / 护眼灰**两种阅读背景切换（阅读选项与设置页均可调整）；
-  - 支持双击缩放、双指捏合（最高 5×）、拖动平移、表冠滚屏/翻页与底部进度条实时预览跳页；
-  - 支持阅读时屏幕常亮。
+<p>
+  <a href="https://github.com/kxkl2077/WristComic/releases/latest">
+    <img src="https://img.shields.io/github/v/release/kxkl2077/WristComic?style=flat-square&color=0D84FF&label=Release" alt="Latest Release" />
+  </a>
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-30D158?style=flat-square" alt="GPL-3.0 License" />
+  </a>
+  <img src="https://img.shields.io/badge/Wear%20OS-3.0%2B-1C1C1E?style=flat-square&logo=wearos&logoColor=white" alt="Wear OS 3.0+" />
+  <img src="https://img.shields.io/badge/UI-Miuix%200.3.4-0D84FF?style=flat-square" alt="Miuix UI" />
+  <img src="https://img.shields.io/badge/Kotlin-2.1.0-7F52FF?style=flat-square&logo=kotlin&logoColor=white" alt="Kotlin 2.1.0" />
+</p>
 
-## 快速开始
+[核心特性](#-核心特性) · [内置番外](#-内置示例漫画) · [快速安装](#-快速安装) · [本地导入](#-导入本地漫画) · [手势指南](#-阅读操作指南) · [自行构建](#-自行构建)
 
-### 1. 环境要求
+</div>
 
-- Android Studio（Ladybug 或更新版本），JDK 17
-- Wear OS 3.0+ 手表或 API 30+ 模拟器
-- AGP 8.5.2 / Gradle 8.7 / Kotlin 2.1.0 / Miuix 0.3.4 / compileSdk 34
+---
 
-### 2. 构建
+## ✨ 核心特性
+
+| 维度 | 亮点说明 |
+| :--- | :--- |
+| **🎨 纯 Miuix 圆表美学** | 全应用统一采用 [Miuix](https://github.com/compose-miuix-ui/miuix) 组件库与连续曲率平滑圆角，零 Material3 混搭；纯黑 OLED 画布、分组大卡片、**澎湃蓝 / 翡翠绿 / 极简白** 三套强调色、旋转表冠全局滚动与圆表弧形滚动条 |
+| **🌊 澎湃动态关于页** | 参考 HyperOS / KernelSU 视觉打造动态流光背景（Android 13+ 启用 **AGSL GPU 着色器**，低版本自动降级为多层流动渐变），搭配软件矢量图标与半透明毛玻璃信息卡片 |
+| **⚡ 丝滑动效与线性微震** | 应用启动入场动效、全页面方向性平滑过渡（含进入/退出阅读器）、左边缘右滑返回实时跟手反馈，以及翻页、表冠、进度条与开关的线性马达触感反馈 |
+| **📖 沉浸式双模式阅读** | 支持**长条连读**与**单页零黑缝无缝左右翻页**（含日漫从右向左、撑满宽度、最高 5× 缩放）、**阅读器独立亮度滑块**（8%–100% / 跟随系统）、纯黑/护眼灰背景与底部唯一精简选话栏 |
+| **📚 聚合书架 & 左滑删除** | 同本漫画的多章节自动合并为一本书，阅读器内随时选话切章；书架卡片支持**从右向左滑至填满直接删除**；本地与在线**阅读历史**统一记录；发现/搜索页进详情返回自动保持原滚动位置 |
+| **☁️ 在线阅读 & 单卡缓存** | 直连拷贝漫画（默认 `api.copy5000.com`，支持自定义镜像与测速）；作品详情一键多选批量缓存（支持 30 话分段、从上次往后选）；离线下载页按漫画聚合为**单卡总进度条**，实时显示「第几章 · 第几页」且失败重试严格保序 |
+| **🔄 应用内检查更新** | 关于页与设置页内置 GitHub Releases 版本检查、流式下载进度条（支持随时秒取消）及下载完成后自动拉起系统安装包安装 |
+
+---
+
+## 🐱 内置示例漫画
+
+内置原创全彩搞笑番外 **《极其猫与大肥鱼》** 第 1 话「腕上抓包记」（共 7 页，`900×1350` 竖版高清），安装即可直接试读；仓库同时提供独立包 [`samples/极其猫与大肥鱼.cbz`](samples/极其猫与大肥鱼.cbz)。
+
+<div align="center">
+  <img src="docs/demo-pages.png" alt="《极其猫与大肥鱼》内置示例漫画预览" width="100%" />
+</div>
+
+---
+
+## 🚀 快速安装
+
+前往 [Releases](https://github.com/kxkl2077/WristComic/releases/latest) 下载最新的 `wristcomic-*-release.apk`，通过 ADB 安装到手表：
+
+```bash
+adb install -r "wristcomic-1.0.7-release.apk"
+```
+
+如果手表桌面未立即刷新图标，可直接通过命令启动：
+
+```bash
+adb shell am start -n com.wristcomic/.MainActivity
+```
+
+> 💡 后续新版本可直接在手表端 **设置 → 检查更新** 或 **关于 → 检查更新** 中一键下载并拉起安装，无需再次连接电脑。
+
+---
+
+## 📂 导入本地漫画
+
+应用读取专属外部目录（**无需额外存储权限**，无广告、不上传任何本地文件）：
+
+```text
+/sdcard/Android/data/com.wristcomic/files/Comics/
+```
+
+支持单本压缩包、单话文件夹以及多章节嵌套目录（同系列自动在书架合并为一本书）：
+
+```text
+Comics/
+├── 极其猫与大肥鱼.cbz              # 单本 CBZ / ZIP
+├── 短篇漫画/                      # 单话图片文件夹
+│   ├── 001.jpg
+│   └── 002.jpg
+└── 连载漫画/                      # 多章节漫画（书架自动合并为一本书）
+    ├── cover.jpg                  # 可选：自定义系列封面
+    ├── 第1话/
+    │   └── 001.webp
+    └── 第2话.cbz
+```
+
+推送示例漫画并刷新书架：
+
+```bash
+adb push "samples/极其猫与大肥鱼.cbz" "/sdcard/Android/data/com.wristcomic/files/Comics/"
+```
+
+---
+
+## 🖐️ 阅读操作指南
+
+| 操作 | 交互效果 |
+| :--- | :--- |
+| **长条连读**：轻点上/下方或上下滑 | 顺滑滚屏浏览，支持双指捏合 / 双击放大与水平拖动 |
+| **单页翻页**：左右滑或点屏幕边缘 | 零黑缝无缝切换上一页 / 下一页（日漫模式下自动反转） |
+| **轻点画面中央** | 呼出 / 隐藏 HUD（返回、缩放、阅读选项、进度条与底部选话栏） |
+| **双击 / 双指捏合** | 画面放大 / 还原（连读 1×–4×，单页 1×–5×） |
+| **旋转表冠** | 全局列表顺滑滚动；连读滚屏；单页优先上下滚，到顶/底自动翻页 |
+| **拖动底部进度条** | 实时预览目标页码并伴随线性微震，松手立即跳转 |
+| **书架卡片左滑** | 从右向左滑出珊瑚红删除层，滑至阈值松手直接删除整本漫画 |
+
+---
+
+## 🛠️ 自行构建
+
+### 环境要求
+- **JDK 17** / Android Studio Ladybug 或更新版本
+- **AGP 8.5.2** · **Gradle 8.7** · **Kotlin 2.1.0** · **Miuix 0.3.4** · **compileSdk 34 / minSdk 30**
+
+### 编译命令
 
 ```bash
 # Windows
@@ -43,70 +129,17 @@
 ./gradlew :app:assembleRelease
 ```
 
-### 3. 安装
-
-Release APK 建议通过 GitHub Releases 分发（仓库已通过 `.gitignore` 忽略 `dist/*.apk`）：
+可选本地项目静态校验：
 
 ```bash
-adb install -r "wristcomic-1.0.7-release.apk"
+python tools/validate_project.py
 ```
 
-如果桌面未立即显示图标，可通过命令启动：
+---
 
-```bash
-adb shell am start -n com.wristcomic/.MainActivity
-```
+## 📄 开源协议与开发者
 
-### 4. 导入本地漫画
-
-应用读取专属外部目录（无需额外存储权限）：
-
-```text
-/sdcard/Android/data/com.wristcomic/files/Comics/
-```
-
-支持以下目录结构：
-
-```text
-Comics/
-├── 极其猫与大肥鱼.cbz              # 单本 CBZ / ZIP
-├── 短篇漫画/                      # 单话图片文件夹
-│   ├── 001.jpg
-│   └── 002.jpg
-└── 连载漫画/                      # 多章节漫画（书架自动合并为一本书）
-    ├── cover.jpg                  # 可选：系列封面
-    ├── 第1话/
-    │   └── 001.webp
-    └── 第2话.cbz
-```
-
-推送示例漫画：
-
-```bash
-adb push "samples/极其猫与大肥鱼.cbz" "/sdcard/Android/data/com.wristcomic/files/Comics/"
-```
-
-推送完成后回到书架点击底部「刷新」即可识别。
-
-## 阅读操作指南
-
-| 操作 | 行为 |
-| --- | --- |
-| 长条连读：点上 / 下方或滑动 | 向上 / 向下顺滑滚屏；支持缩放与平移 |
-| 单页翻页：左 / 右滑或点边缘 | 切换上一页 / 下一页（日漫模式下自动反转） |
-| 轻点画面中央 | 呼出 / 隐藏 HUD（顶部章节选话、缩放、选项、进度条与上下话） |
-| 双击 / 双指捏合 | 放大 / 还原（连读 1×–4×，单页 1×–5×） |
-| 转动表冠 | 列表页顺滑滚动；连读滚屏；单页模式下优先上下滚动，到顶/底后自动翻页 |
-| 拖动底部进度条 | 实时预览页码，松手后跳转 |
-
-## 示例漫画
-
-内置原创搞笑彩色漫画 **《极其猫与大肥鱼》** 第 1 话「腕上抓包记」，共 7 页，安装后即可直接试读：
-
-![示例漫画预览](docs/demo-pages.png)
-
-## 开发者与许可
-
-- **开发者**：[kxkl2077](https://github.com/kxkl2077)
-- **项目仓库**：[github.com/kxkl2077/WristComic](https://github.com/kxkl2077/WristComic)
-- **开源协议**：GNU General Public License v3.0 (GPL-3.0)，见 [LICENSE](LICENSE)
+- **开发者**：[@kxkl2077](https://github.com/kxkl2077)
+- **项目地址**：[github.com/kxkl2077/WristComic](https://github.com/kxkl2077/WristComic)
+- **UI 组件库**：[compose-miuix-ui/miuix](https://github.com/compose-miuix-ui/miuix)
+- **开源协议**：本项目基于 **GNU General Public License v3.0 (GPL-3.0)** 开源，详见 [LICENSE](LICENSE)
