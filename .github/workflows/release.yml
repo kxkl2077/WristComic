@@ -1,0 +1,120 @@
+name: Build & Release APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '发版标签（如 v1.0.8；留空则仅构建并上传 Artifact，不发版）'
+        required: false
+        default: ''
+      notes:
+        description: '更新内容（留空则自动根据提交记录生成）'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Resolve version metadata
+        id: meta
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG_NAME="${GITHUB_REF_NAME}"
+            SHOULD_RELEASE="true"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG_NAME="${{ inputs.tag }}"
+            SHOULD_RELEASE="true"
+          else
+            APP_VER="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)"
+            TAG_NAME="v${APP_VER:-dev}"
+            SHOULD_RELEASE="false"
+          fi
+          VERSION="${TAG_NAME#v}"
+          echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "apk_name=wristcomic-${VERSION}-release.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Run static project checks
+        run: python3 tools/validate_project.py
+
+      - name: Configure optional release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEYSTORE_PASSWORD" && -n "$KEY_ALIAS" && -n "$KEY_PASSWORD" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.jks
+            cat > keystore.properties <<EOF
+          storeFile=release.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          EOF
+            echo "Release keystore configured from repository secrets."
+          else
+            echo "No release keystore secrets configured; falling back to default signing."
+          fi
+
+      - name: Build Release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.meta.outputs.apk_name }}"
+          ls -lh "dist/${{ steps.meta.outputs.apk_name }}"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: wristcomic-${{ steps.meta.outputs.version }}-apk
+          path: dist/${{ steps.meta.outputs.apk_name }}
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: steps.meta.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_NOTES: ${{ inputs.notes }}
+          TAG_NAME: ${{ steps.meta.outputs.tag }}
+          APK_PATH: dist/${{ steps.meta.outputs.apk_name }}
+        run: |
+          if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release upload "$TAG_NAME" "$APK_PATH" --clobber
+          else
+            if [[ -n "$INPUT_NOTES" ]]; then
+              printf '%s\n' "$INPUT_NOTES" > release_notes.md
+              gh release create "$TAG_NAME" "$APK_PATH" \
+                --title "WristComic ${TAG_NAME}" \
+                --notes-file release_notes.md
+            else
+              gh release create "$TAG_NAME" "$APK_PATH" \
+                --title "WristComic ${TAG_NAME}" \
+                --generate-notes
+            fi
+          fi
