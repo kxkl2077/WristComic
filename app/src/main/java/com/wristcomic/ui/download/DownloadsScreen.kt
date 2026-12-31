@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -25,42 +26,85 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 
+private data class AlbumDownloadGroup(
+    val albumId: String,
+    val albumName: String,
+    val tasks: List<DownloadTask>
+) {
+    val totalCount: Int get() = tasks.size
+    val doneCount: Int get() = tasks.count { it.state == DownloadState.DONE }
+    val failedCount: Int get() = tasks.count { it.state == DownloadState.FAILED }
+    val runningTasks: List<DownloadTask> get() = tasks.filter { it.state == DownloadState.RUNNING }
+    val queuedTasks: List<DownloadTask> get() = tasks.filter { it.state == DownloadState.QUEUED }
+    val isActive: Boolean get() = runningTasks.isNotEmpty() || queuedTasks.isNotEmpty()
+    val isAllDone: Boolean get() = totalCount > 0 && doneCount == totalCount
+
+    val overallProgress: Float
+        get() {
+            if (totalCount <= 0) return 0f
+            val sum = tasks.sumOf { task ->
+                when (task.state) {
+                    DownloadState.DONE -> 1.0
+                    DownloadState.RUNNING -> task.progress.toDouble().coerceIn(0.0, 1.0)
+                    else -> 0.0
+                }
+            }
+            return (sum / totalCount.toDouble()).toFloat().coerceIn(0f, 1f)
+        }
+}
+
 @OptIn(ExperimentalWearFoundationApi::class)
 @Composable
 fun DownloadsScreen(
     tasks: List<DownloadTask>,
     onBack: () -> Unit,
-    onRetry: (DownloadTask) -> Unit,
-    onCancel: (String) -> Unit,
+    onRetryAlbum: (String) -> Unit,
+    onCancelAlbum: (String) -> Unit,
     onCancelAll: () -> Unit,
-    onRemove: (String) -> Unit
+    onRemoveAlbum: (String) -> Unit
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
-    val active = tasks.filter { it.state != DownloadState.DONE }
-    val runningOrQueued = active.filter { it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING }
-    val completed = tasks.filter { it.state == DownloadState.DONE }
+    val groups = remember(tasks) {
+        tasks.groupBy { it.albumId }
+            .map { (albumId, list) ->
+                AlbumDownloadGroup(
+                    albumId = albumId,
+                    albumName = list.firstOrNull()?.albumName.orEmpty().ifBlank { "未命名漫画" },
+                    tasks = list.sortedBy { it.sort }
+                )
+            }
+    }
+    val activeGroups = remember(groups) { groups.filter { !it.isAllDone } }
+    val completedGroups = remember(groups) { groups.filter { it.isAllDone } }
+    val totalActiveChapters = remember(tasks) {
+        tasks.count { it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING }
+    }
 
     WearPageScaffold(listState = listState, itemSpacing = 8.dp) {
         item {
             ScreenHeader(
                 title = "离线下载",
-                subtitle = if (tasks.isEmpty()) "支持在作品详情批量缓存" else "${completed.size} 已完成 · ${active.size} 进行中",
+                subtitle = if (groups.isEmpty()) {
+                    "作品详情可批量缓存"
+                } else {
+                    "${completedGroups.size} 本完成 · ${activeGroups.size} 本进行中"
+                },
                 onBack = onBack
             )
         }
-        if (runningOrQueued.size >= 2) {
+        if (totalActiveChapters >= 2 && activeGroups.size >= 2) {
             item {
                 PillButton(
-                    text = "全部取消 (${runningOrQueued.size})",
+                    text = "全部取消 ($totalActiveChapters 话)",
                     onClick = onCancelAll,
                     danger = true,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
         }
-        if (tasks.isEmpty()) {
+        if (groups.isEmpty()) {
             item {
-                WristCard(radius = 24.dp, contentPadding = PaddingValues(15.dp)) {
+                WristCard(radius = 22.dp, contentPadding = PaddingValues(14.dp)) {
                     AppText("暂无下载任务", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(
@@ -71,28 +115,28 @@ fun DownloadsScreen(
                 }
             }
         }
-        if (active.isNotEmpty()) {
-            item { SectionHeading(title = "进行中", trailing = "${active.size}") }
-            active.forEach { task ->
-                item(key = task.key) {
-                    TaskCard(
-                        task = task,
-                        onRetry = { onRetry(task) },
-                        onCancel = { onCancel(task.key) },
-                        onRemove = { onRemove(task.key) }
+        if (activeGroups.isNotEmpty()) {
+            item { SectionHeading(title = "进行中", trailing = "${activeGroups.size} 本") }
+            activeGroups.forEach { group ->
+                item(key = "active:${group.albumId}") {
+                    AlbumDownloadCard(
+                        group = group,
+                        onRetry = { onRetryAlbum(group.albumId) },
+                        onCancel = { onCancelAlbum(group.albumId) },
+                        onRemove = { onRemoveAlbum(group.albumId) }
                     )
                 }
             }
         }
-        if (completed.isNotEmpty()) {
-            item { SectionHeading(title = "已保存", trailing = "${completed.size}") }
-            completed.forEach { task ->
-                item(key = task.key) {
-                    TaskCard(
-                        task = task,
-                        onRetry = { onRetry(task) },
-                        onCancel = { onCancel(task.key) },
-                        onRemove = { onRemove(task.key) }
+        if (completedGroups.isNotEmpty()) {
+            item { SectionHeading(title = "已保存", trailing = "${completedGroups.size} 本") }
+            completedGroups.forEach { group ->
+                item(key = "done:${group.albumId}") {
+                    AlbumDownloadCard(
+                        group = group,
+                        onRetry = { onRetryAlbum(group.albumId) },
+                        onCancel = { onCancelAlbum(group.albumId) },
+                        onRemove = { onRemoveAlbum(group.albumId) }
                     )
                 }
             }
@@ -101,52 +145,116 @@ fun DownloadsScreen(
 }
 
 @Composable
-private fun TaskCard(
-    task: DownloadTask,
+private fun AlbumDownloadCard(
+    group: AlbumDownloadGroup,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
     onRemove: () -> Unit
 ) {
-    WristCard(radius = 24.dp, contentPadding = PaddingValues(13.dp)) {
+    val activeTask = group.runningTasks.firstOrNull() ?: group.queuedTasks.firstOrNull()
+    val firstFailed = group.tasks.firstOrNull { it.state == DownloadState.FAILED }
+
+    WristCard(radius = 22.dp, contentPadding = PaddingValues(13.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            AppText(task.albumName, style = WristType.Caption, color = WristColors.TextMuted, maxLines = 1, modifier = Modifier.weight(1f))
-            when (task.state) {
-                DownloadState.QUEUED -> StatusBadge("排队中")
-                DownloadState.RUNNING -> StatusBadge("下载中")
-                DownloadState.DONE -> StatusBadge("已保存", containerColor = WristColors.MintTint, contentColor = WristColors.Mint)
-                DownloadState.FAILED -> StatusBadge("失败", containerColor = WristColors.CoralTint, contentColor = WristColors.Coral)
+            AppText(
+                text = group.albumName,
+                style = WristType.Label,
+                maxLines = 1,
+                modifier = Modifier.weight(1f)
+            )
+            when {
+                group.runningTasks.isNotEmpty() -> StatusBadge("下载中")
+                group.queuedTasks.isNotEmpty() -> StatusBadge("排队中")
+                group.failedCount > 0 -> StatusBadge(
+                    text = "失败 ${group.failedCount}",
+                    containerColor = WristColors.CoralTint,
+                    contentColor = WristColors.Coral
+                )
+                else -> StatusBadge(
+                    text = "已完成",
+                    containerColor = WristColors.MintTint,
+                    contentColor = WristColors.Mint
+                )
             }
         }
-        Spacer(Modifier.height(4.dp))
-        AppText(task.chapterName, style = WristType.Label, maxLines = 2)
-        if (task.state == DownloadState.RUNNING && task.totalPages > 0) {
-            Spacer(Modifier.height(8.dp))
-            ProgressTrack(task.progress, Modifier.fillMaxWidth(), height = 3.dp)
+
+        Spacer(Modifier.height(6.dp))
+
+        val detailLine = when {
+            group.runningTasks.isNotEmpty() -> {
+                val cur = group.runningTasks.first()
+                if (cur.totalPages > 0) {
+                    "正在下载：${cur.chapterName} · ${cur.donePages}/${cur.totalPages} 页"
+                } else {
+                    "正在下载：${cur.chapterName}…"
+                }
+            }
+            group.queuedTasks.isNotEmpty() -> {
+                "等待下载：${activeTask?.chapterName.orEmpty()}"
+            }
+            group.failedCount > 0 -> {
+                "有 ${group.failedCount} 话失败（如 ${firstFailed?.chapterName.orEmpty()}）"
+            }
+            else -> {
+                "共 ${group.totalCount} 话已全部保存至书架"
+            }
+        }
+        AppText(
+            text = detailLine,
+            style = WristType.Caption,
+            color = if (group.failedCount > 0 && !group.isActive) WristColors.Coral else WristColors.TextSecondary,
+            maxLines = 2
+        )
+
+        Spacer(Modifier.height(8.dp))
+        ProgressTrack(
+            progress = group.overallProgress,
+            modifier = Modifier.fillMaxWidth(),
+            height = 4.dp,
+            color = when {
+                group.isAllDone -> WristColors.Mint
+                group.failedCount > 0 && !group.isActive -> WristColors.Coral
+                else -> WristColors.Accent
+            }
+        )
+        Spacer(Modifier.height(5.dp))
+        val pct = (group.overallProgress * 100f).toInt()
+        AppText(
+            text = "已完成 ${group.doneCount} / ${group.totalCount} 话 · $pct%",
+            style = WristType.Overline,
+            color = WristColors.TextMuted,
+            maxLines = 1
+        )
+
+        if (!group.isActive && group.failedCount > 0 && !firstFailed?.message.isNullOrBlank()) {
             Spacer(Modifier.height(4.dp))
-            AppText("${task.donePages} / ${task.totalPages} 页", style = WristType.Overline, color = WristColors.TextMuted)
+            AppText(
+                text = firstFailed?.message.orEmpty(),
+                style = WristType.Overline,
+                color = WristColors.Coral,
+                maxLines = 2
+            )
         }
-        if (task.state == DownloadState.FAILED) {
-            task.message?.let {
-                Spacer(Modifier.height(4.dp))
-                AppText(it, style = WristType.Caption, color = WristColors.Coral, maxLines = 3)
-            }
-        }
+
         Spacer(Modifier.height(10.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            when (task.state) {
-                DownloadState.QUEUED, DownloadState.RUNNING -> {
-                    PillButton("取消", onCancel, danger = true, modifier = Modifier.fillMaxWidth())
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            when {
+                group.isActive -> {
+                    PillButton("取消下载", onCancel, danger = true, modifier = Modifier.fillMaxWidth())
                 }
-                DownloadState.FAILED -> {
-                    PillButton("重试", onRetry, selected = true, modifier = Modifier.weight(1f))
-                    PillButton("移除", onRemove, modifier = Modifier.weight(1f))
+                group.failedCount > 0 -> {
+                    PillButton("重试失败", onRetry, selected = true, modifier = Modifier.weight(1.1f))
+                    PillButton("移除", onRemove, modifier = Modifier.weight(0.9f))
                 }
-                DownloadState.DONE -> {
-                    PillButton("移除", onRemove, modifier = Modifier.fillMaxWidth())
+                else -> {
+                    PillButton("移除记录", onRemove, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

@@ -312,10 +312,10 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     DownloadsScreen(
                         tasks = downloads,
                         onBack = { navigateBack() },
-                        onRetry = mainViewModel::retryDownload,
-                        onCancel = mainViewModel::cancelDownload,
+                        onRetryAlbum = mainViewModel::retryAlbumDownloads,
+                        onCancelAlbum = mainViewModel::cancelAlbumDownloads,
                         onCancelAll = mainViewModel::cancelAllDownloads,
-                        onRemove = mainViewModel::removeDownload
+                        onRemoveAlbum = mainViewModel::removeAlbumDownloads
                     )
                 }
 

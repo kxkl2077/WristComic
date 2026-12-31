@@ -245,13 +245,18 @@ class ComicRepository(context: Context) {
 
         // Emit grouped series comics
         for (bucket in seriesBuckets.values) {
-            val sortedChapters = bucket.chapters
-                .distinctBy { it.location }
-                .sortedWith(
-                    compareBy<ComicChapter> { it.sortOrder == Int.MAX_VALUE }
-                        .thenBy { it.sortOrder }
+            val unique = bucket.chapters.distinctBy { it.location }
+            val hasSuspectSort = unique.any { ch ->
+                ch.sortOrder == Int.MAX_VALUE || (ch.sortOrder <= 0 && (extractFirstNumber(ch.title) ?: 0) > 1)
+            }
+            val sortedChapters = if (hasSuspectSort) {
+                unique.sortedWith { a, b -> naturalCompare(a.title, b.title) }
+            } else {
+                unique.sortedWith(
+                    compareBy<ComicChapter> { it.sortOrder }
                         .thenComparator { a, b -> naturalCompare(a.title, b.title) }
                 )
+            }
             if (sortedChapters.isEmpty()) continue
             val totalPages = sortedChapters.sumOf { it.pageCount }
             val firstChapter = sortedChapters.first()
@@ -605,6 +610,11 @@ class ComicRepository(context: Context) {
                 BufferedInputStream(stream, 8 * 1024).use { BitmapFactory.decodeStream(it, null, options) }
             }
         }.getOrNull()
+    }
+
+    private fun extractFirstNumber(text: String): Int? {
+        val match = Regex("\\d+").find(text) ?: return null
+        return match.value.toIntOrNull()
     }
 
     private fun prettyTitle(name: String): String {

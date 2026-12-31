@@ -676,7 +676,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             albumId = albumId,
             albumName = albumName,
             chapterId = chapter.chapterId,
-            chapterName = chapter.name
+            chapterName = chapter.name,
+            sort = chapter.sort
         )
         _downloads.update { list -> list.filterNot { it.key == key } + task }
         runCatching { downloader.chapterFolder(albumName, chapter).mkdirs() }
@@ -742,9 +743,27 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         enqueueDownload(
             albumId = task.albumId,
             albumName = task.albumName,
-            chapter = OnlineChapter(chapterId = task.chapterId, name = task.chapterName, sort = 0),
+            chapter = OnlineChapter(chapterId = task.chapterId, name = task.chapterName, sort = task.sort),
             coverUrl = _online.value.album?.takeIf { it.id == task.albumId }?.coverUrl
         )
+    }
+
+    fun retryAlbumDownloads(albumId: String) {
+        val failed = _downloads.value.filter { it.albumId == albumId && it.state == DownloadState.FAILED }
+        failed.forEach { retryDownload(it) }
+    }
+
+    fun cancelAlbumDownloads(albumId: String) {
+        val keys = _downloads.value
+            .filter { it.albumId == albumId && (it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING) }
+            .map { it.key }
+        keys.forEach { cancelDownload(it) }
+    }
+
+    fun removeAlbumDownloads(albumId: String) {
+        val keys = _downloads.value.filter { it.albumId == albumId }.map { it.key }
+        keys.forEach { downloadJobs.remove(it)?.cancel() }
+        _downloads.update { list -> list.filterNot { it.albumId == albumId } }
     }
 
     fun removeDownload(key: String) {

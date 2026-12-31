@@ -58,6 +58,7 @@ data class DownloadTask(
     val albumName: String,
     val chapterId: String,
     val chapterName: String,
+    val sort: Int = 0,
     val totalPages: Int = 0,
     val donePages: Int = 0,
     val state: DownloadState = DownloadState.QUEUED,

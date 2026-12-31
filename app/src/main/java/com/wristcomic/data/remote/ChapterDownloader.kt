@@ -181,12 +181,22 @@ class ChapterDownloader(private val comicsDir: File) {
         completed: Boolean
     ) {
         runCatching {
+            val existingSort = if (metaFile.isFile) {
+                runCatching { JSONObject(metaFile.readText()).optInt("sort", -1) }.getOrDefault(-1)
+            } else {
+                -1
+            }
+            val effectiveSort = when {
+                chapter.sort > 0 -> chapter.sort
+                existingSort > 0 -> existingSort
+                else -> chapter.sort
+            }
             val meta = JSONObject()
                 .put("albumId", albumId)
                 .put("albumName", albumName)
                 .put("chapterId", chapter.chapterId)
                 .put("chapterName", chapter.name)
-                .put("sort", chapter.sort)
+                .put("sort", effectiveSort)
                 .put("pages", pages)
                 .put("completed", completed)
             metaFile.writeText(meta.toString())
