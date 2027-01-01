@@ -29,12 +29,14 @@ import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.BuildConfig
+import com.wristcomic.StorageSummary
 import com.wristcomic.data.AccentTheme
 import com.wristcomic.data.PageFitMode
 import com.wristcomic.data.ReaderBackground
 import com.wristcomic.data.ReaderSettings
 import com.wristcomic.data.ReadingDirection
 import com.wristcomic.data.ReadingMode
+import com.wristcomic.data.remote.AppUpdater
 import com.wristcomic.data.remote.CopyMangaApi
 import com.wristcomic.ui.components.AppText
 import com.wristcomic.ui.components.PillButton
@@ -60,6 +62,7 @@ import top.yukonga.miuix.kmp.utils.HorizontalDivider
 fun SettingsScreen(
     settings: ReaderSettings,
     storagePath: String,
+    storageSummary: StorageSummary = StorageSummary(),
     comicCount: Int,
     apiBase: String,
     onBack: () -> Unit,
@@ -74,21 +77,30 @@ fun SettingsScreen(
     onAnimationsChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
     onBetaUpdatesChange: (Boolean) -> Unit,
+    onUseUpdateMirrorChange: (Boolean) -> Unit = {},
     onAccentThemeChange: (AccentTheme) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onApiBaseChange: (String) -> Unit,
     onResetApiBase: () -> Unit,
     onTestConnection: suspend () -> Result<Long>,
+    onRefreshStorage: () -> Unit = {},
+    onClearTempCache: suspend () -> Long = { 0L },
+    onCleanupReadChapters: suspend () -> Int = { 0 },
     onClearAllProgress: () -> Unit
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     var clearArmed by remember { mutableStateOf(false) }
     var connectionExpanded by remember { mutableStateOf(false) }
     var storageExpanded by remember { mutableStateOf(false) }
+    var storageNotice by remember { mutableStateOf<String?>(null) }
     var apiField by remember(apiBase) { mutableStateOf(apiBase) }
     var testingConnection by remember { mutableStateOf(false) }
     var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
     val scope = rememberCoroutineScope()
+
+    LaunchedEffect(storageExpanded) {
+        if (storageExpanded) onRefreshStorage()
+    }
 
     LaunchedEffect(clearArmed) {
         if (clearArmed) {
@@ -272,9 +284,57 @@ fun SettingsScreen(
         if (storageExpanded) {
             item {
                 WristCard(radius = 22.dp, contentPadding = PaddingValues(13.dp)) {
-                    AppText("漫画目录", style = WristType.Label)
+                    val comicsSizeText = AppUpdater.formatSize(storageSummary.comicsBytes).ifBlank { "0 KB" }
+                    val cacheSizeText = AppUpdater.formatSize(storageSummary.cacheBytes).ifBlank { "0 KB" }
+                    AppText("空间占用", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
-                    AppText(storagePath, style = WristType.Mono.copy(fontSize = 11.sp), color = WristColors.TextMuted, maxLines = 4)
+                    AppText(
+                        text = "本地漫画 $comicsSizeText · 临时缓存 $cacheSizeText",
+                        style = WristType.Caption,
+                        color = WristColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        PillButton(
+                            text = "清理缓存",
+                            tinted = true,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    val freed = onClearTempCache()
+                                    val freedText = AppUpdater.formatSize(freed).ifBlank { "0 KB" }
+                                    storageNotice = "已释放临时缓存 $freedText"
+                                }
+                            }
+                        )
+                        PillButton(
+                            text = if (storageSummary.readChaptersCount > 0) {
+                                "删已读(${storageSummary.readChaptersCount})"
+                            } else {
+                                "删已读章节"
+                            },
+                            enabled = storageSummary.readChaptersCount > 0,
+                            danger = storageSummary.readChaptersCount > 0,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                scope.launch {
+                                    val removed = onCleanupReadChapters()
+                                    storageNotice = if (removed > 0) "已清理 $removed 个已读旧章节" else "没有可清理的已读旧章节"
+                                }
+                            }
+                        )
+                    }
+                    storageNotice?.let { msg ->
+                        Spacer(Modifier.height(6.dp))
+                        AppText(msg, style = WristType.Overline, color = WristColors.Mint, maxLines = 2)
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    AppText("漫画目录", style = WristType.Overline, color = WristColors.TextMuted)
+                    Spacer(Modifier.height(2.dp))
+                    AppText(storagePath, style = WristType.Mono.copy(fontSize = 10.5.sp), color = WristColors.TextMuted, maxLines = 4)
                 }
             }
         }
@@ -317,6 +377,14 @@ fun SettingsScreen(
                     checked = settings.betaUpdates,
                     hapticsEnabled = settings.haptics,
                     onCheckedChange = onBetaUpdatesChange
+                )
+                SettingsDivider()
+                MiuixToggleRow(
+                    title = "更新镜像加速",
+                    summary = "直连失败自动切换国内加速节点",
+                    checked = settings.useUpdateMirror,
+                    hapticsEnabled = settings.haptics,
+                    onCheckedChange = onUseUpdateMirrorChange
                 )
                 SettingsDivider()
                 SuperArrow(

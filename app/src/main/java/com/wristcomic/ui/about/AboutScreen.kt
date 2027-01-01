@@ -59,6 +59,7 @@ import androidx.wear.compose.foundation.ExperimentalWearFoundationApi
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import com.wristcomic.BuildConfig
 import com.wristcomic.R
+import com.wristcomic.data.ReadingStats
 import com.wristcomic.data.remote.AppUpdater
 import com.wristcomic.data.remote.InstallLaunchResult
 import com.wristcomic.data.remote.ReleaseUpdateInfo
@@ -162,6 +163,8 @@ private sealed interface UpdateUiState {
 fun AboutScreen(
     autoCheckUpdate: Boolean = false,
     betaUpdates: Boolean = false,
+    useUpdateMirror: Boolean = true,
+    readingStats: ReadingStats = ReadingStats(),
     onBetaUpdatesChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
@@ -198,7 +201,10 @@ fun AboutScreen(
         activeJob?.cancel()
         updateState = UpdateUiState.Checking
         activeJob = scope.launch {
-            val result = AppUpdater.checkLatestRelease(includePreRelease = includeBeta)
+            val result = AppUpdater.checkLatestRelease(
+                includePreRelease = includeBeta,
+                useMirrorFallback = useUpdateMirror
+            )
             if (activeJob == null) return@launch
             result.fold(
                 onSuccess = { info ->
@@ -225,6 +231,7 @@ fun AboutScreen(
             val result = AppUpdater.downloadApk(
                 context = context,
                 info = info,
+                useMirrorFallback = useUpdateMirror,
                 onProgress = { done, total ->
                     if (activeJob != null) {
                         downloadedBytes = done
@@ -370,6 +377,11 @@ fun AboutScreen(
                     onCancel = ::cancelAndReset,
                     onInstall = ::triggerInstall
                 )
+            }
+
+            // HyperOS-style translucent reading stats card
+            item {
+                ReadingStatsGlassCard(stats = readingStats)
             }
 
             // HyperOS-style translucent glass device info card
@@ -746,6 +758,67 @@ private fun GlassActionPill(
             color = fgColor,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun ReadingStatsGlassCard(stats: ReadingStats) {
+    HyperGlassCard {
+        AppText("阅读统计", style = WristType.Label, color = Color.White)
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatTile(value = "${stats.totalPagesRead}", label = "累计翻页", modifier = Modifier.weight(1f))
+            StatTile(value = "${stats.todayPagesRead}", label = "今日已读", modifier = Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            StatTile(value = "${stats.completedChapters}", label = "读完章节", modifier = Modifier.weight(1f))
+            StatTile(
+                value = if (stats.totalReadMinutes >= 60) {
+                    "${stats.totalReadMinutes / 60}h${stats.totalReadMinutes % 60}m"
+                } else {
+                    "${stats.totalReadMinutes}m"
+                },
+                label = "阅读时长",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatTile(value: String, label: String, modifier: Modifier = Modifier) {
+    MiuixSurface(
+        modifier = modifier,
+        shape = SmoothRoundedCornerShape(14.dp),
+        color = Color(0x1EFFFFFF)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            AppText(
+                text = value,
+                style = WristType.Title.copy(fontSize = 16.sp, fontWeight = FontWeight.Bold),
+                color = Color(0xFF9AC2FF),
+                maxLines = 1
+            )
+            AppText(
+                text = label,
+                style = WristType.Overline,
+                color = GlassMuted,
+                maxLines = 1
+            )
+        }
     }
 }
 

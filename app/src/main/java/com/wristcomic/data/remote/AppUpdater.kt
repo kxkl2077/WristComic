@@ -41,85 +41,113 @@ object AppUpdater {
         "https://api.github.com/repos/kxkl2077/WristComic/releases/latest"
     private const val ALL_RELEASES_API =
         "https://api.github.com/repos/kxkl2077/WristComic/releases?per_page=10"
+    private val MIRROR_PREFIXES = listOf(
+        "https://gh-proxy.com/",
+        "https://ghfast.top/",
+        "https://mirror.ghproxy.com/"
+    )
 
-    suspend fun checkLatestRelease(includePreRelease: Boolean = false): Result<ReleaseUpdateInfo> =
+    suspend fun checkLatestRelease(
+        includePreRelease: Boolean = false,
+        useMirrorFallback: Boolean = true
+    ): Result<ReleaseUpdateInfo> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val url = if (includePreRelease) ALL_RELEASES_API else LATEST_RELEASE_API
-                val request = Request.Builder()
-                    .url(url)
-                    .header("Accept", "application/vnd.github+json")
-                    .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
-                    .build()
-
-                CopyMangaApi.sharedClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        error("检查失败（HTTP ${response.code}）")
+                val baseUrl = if (includePreRelease) ALL_RELEASES_API else LATEST_RELEASE_API
+                val candidates = buildList {
+                    add(baseUrl)
+                    if (useMirrorFallback) {
+                        MIRROR_PREFIXES.forEach { prefix -> add(prefix + baseUrl) }
                     }
-                    val body = response.body?.string().orEmpty()
-                    if (body.isBlank()) error("返回内容为空")
+                }
+                var lastErr: Throwable? = null
+                var body = ""
+                for (candidateUrl in candidates) {
+                    try {
+                        val request = Request.Builder()
+                            .url(candidateUrl)
+                            .header("Accept", "application/vnd.github+json")
+                            .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
+                            .build()
+                        CopyMangaApi.sharedClient.newCall(request).execute().use { response ->
+                            if (!response.isSuccessful) {
+                                error("检查失败（HTTP ${response.code}）")
+                            }
+                            val text = response.body?.string().orEmpty()
+                            if (text.isBlank()) error("返回内容为空")
+                            body = text
+                        }
+                        lastErr = null
+                        break
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        lastErr = t
+                    }
+                }
+                if (lastErr != null) throw lastErr
 
-                    val json = if (includePreRelease) {
-                        val list = JSONArray(body)
-                        var picked: JSONObject? = null
-                        for (i in 0 until list.length()) {
-                            val item = list.optJSONObject(i) ?: continue
-                            if (item.optBoolean("draft", false)) continue
-                            picked = item
+                val json = if (includePreRelease) {
+                    val list = JSONArray(body)
+                    var picked: JSONObject? = null
+                    for (i in 0 until list.length()) {
+                        val item = list.optJSONObject(i) ?: continue
+                        if (item.optBoolean("draft", false)) continue
+                        picked = item
+                        break
+                    }
+                    picked ?: error("暂无可用发布版本")
+                } else {
+                    JSONObject(body)
+                }
+
+                val tagName = json.optString("tag_name").trim()
+                val versionName = tagName.removePrefix("v").removePrefix("V").trim()
+                if (versionName.isBlank()) error("未解析到版本号")
+
+                val isPre = json.optBoolean("prerelease", false) ||
+                    versionName.contains('-')
+                val notes = json.optString("body").trim()
+                val assets = json.optJSONArray("assets")
+                var apkName = ""
+                var apkUrl = ""
+                var apkSize = 0L
+
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.optJSONObject(i) ?: continue
+                        val name = asset.optString("name")
+                        val downloadUrl = asset.optString("browser_download_url")
+                        if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                            apkName = name
+                            apkUrl = downloadUrl
+                            apkSize = asset.optLong("size", 0L)
                             break
                         }
-                        picked ?: error("暂无可用发布版本")
-                    } else {
-                        JSONObject(body)
                     }
-
-                    val tagName = json.optString("tag_name").trim()
-                    val versionName = tagName.removePrefix("v").removePrefix("V").trim()
-                    if (versionName.isBlank()) error("未解析到版本号")
-
-                    val isPre = json.optBoolean("prerelease", false) ||
-                        versionName.contains('-')
-                    val notes = json.optString("body").trim()
-                    val assets = json.optJSONArray("assets")
-                    var apkName = ""
-                    var apkUrl = ""
-                    var apkSize = 0L
-
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val asset = assets.optJSONObject(i) ?: continue
-                            val name = asset.optString("name")
-                            val downloadUrl = asset.optString("browser_download_url")
-                            if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
-                                apkName = name
-                                apkUrl = downloadUrl
-                                apkSize = asset.optLong("size", 0L)
-                                break
-                            }
-                        }
-                    }
-
-                    if (apkUrl.isBlank()) {
-                        error("该版本暂未上传 APK 安装包")
-                    }
-
-                    ReleaseUpdateInfo(
-                        tagName = tagName,
-                        versionName = versionName,
-                        releaseNotes = notes,
-                        apkName = apkName,
-                        apkUrl = apkUrl,
-                        apkSizeBytes = apkSize,
-                        hasUpdate = isNewerVersion(versionName, BuildConfig.VERSION_NAME),
-                        isPreRelease = isPre
-                    )
                 }
+
+                if (apkUrl.isBlank()) {
+                    error("该版本暂未上传 APK 安装包")
+                }
+
+                ReleaseUpdateInfo(
+                    tagName = tagName,
+                    versionName = versionName,
+                    releaseNotes = notes,
+                    apkName = apkName,
+                    apkUrl = apkUrl,
+                    apkSizeBytes = apkSize,
+                    hasUpdate = isNewerVersion(versionName, BuildConfig.VERSION_NAME),
+                    isPreRelease = isPre
+                )
             }
         }
 
     suspend fun downloadApk(
         context: Context,
         info: ReleaseUpdateInfo,
+        useMirrorFallback: Boolean = true,
         onProgress: (downloadedBytes: Long, totalBytes: Long) -> Unit
     ): Result<File> = withContext(Dispatchers.IO) {
         val updatesDir = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -140,47 +168,68 @@ object AppUpdater {
                 if (existing.name != safeName) existing.delete()
             }
 
-            val request = Request.Builder()
-                .url(info.apkUrl)
-                .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
-                .build()
-
-            val call = CopyMangaApi.sharedClient.newCall(request)
-            val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
-                if (cause != null) call.cancel()
+            val downloadCandidates = buildList {
+                add(info.apkUrl)
+                if (useMirrorFallback) {
+                    MIRROR_PREFIXES.forEach { prefix -> add(prefix + info.apkUrl) }
+                }
             }
-            try {
-                call.execute().use { response ->
-                    if (!response.isSuccessful) {
-                        error("下载失败（HTTP ${response.code}）")
-                    }
-                    val body = response.body ?: error("安装包响应为空")
-                    val total = body.contentLength().takeIf { it > 0L } ?: info.apkSizeBytes
-                    var downloaded = 0L
-                    var lastEmitAt = 0L
 
-                    body.byteStream().use { input ->
-                        FileOutputStream(partFile).use { output ->
-                            val buffer = ByteArray(16 * 1024)
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                output.write(buffer, 0, read)
-                                downloaded += read
-                                val now = System.currentTimeMillis()
-                                if (now - lastEmitAt >= 120L || (total > 0L && downloaded >= total)) {
-                                    lastEmitAt = now
-                                    onProgress(downloaded, total)
+            var lastDownloadErr: Throwable? = null
+            for (url in downloadCandidates) {
+                partFile.delete()
+                val request = Request.Builder()
+                    .url(url)
+                    .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
+                    .build()
+
+                val call = CopyMangaApi.sharedClient.newCall(request)
+                val cancelHandle = currentCoroutineContext()[Job]?.invokeOnCompletion { cause ->
+                    if (cause != null) call.cancel()
+                }
+                try {
+                    call.execute().use { response ->
+                        if (!response.isSuccessful) {
+                            error("下载失败（HTTP ${response.code}）")
+                        }
+                        val body = response.body ?: error("安装包响应为空")
+                        val total = body.contentLength().takeIf { it > 0L } ?: info.apkSizeBytes
+                        var downloaded = 0L
+                        var lastEmitAt = 0L
+
+                        body.byteStream().use { input ->
+                            FileOutputStream(partFile).use { output ->
+                                val buffer = ByteArray(16 * 1024)
+                                while (true) {
+                                    currentCoroutineContext().ensureActive()
+                                    val read = input.read(buffer)
+                                    if (read < 0) break
+                                    output.write(buffer, 0, read)
+                                    downloaded += read
+                                    val now = System.currentTimeMillis()
+                                    if (now - lastEmitAt >= 120L || (total > 0L && downloaded >= total)) {
+                                        lastEmitAt = now
+                                        onProgress(downloaded, total)
+                                    }
                                 }
+                                output.flush()
                             }
-                            output.flush()
                         }
                     }
+                    lastDownloadErr = null
+                    break
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    if (currentCoroutineContext()[Job]?.isCancelled == true) {
+                        throw CancellationException("Download cancelled", t)
+                    }
+                    lastDownloadErr = t
+                } finally {
+                    cancelHandle?.dispose()
                 }
-            } finally {
-                cancelHandle?.dispose()
             }
+            if (lastDownloadErr != null) throw lastDownloadErr
 
             if (targetFile.exists()) targetFile.delete()
             if (!partFile.renameTo(targetFile)) {

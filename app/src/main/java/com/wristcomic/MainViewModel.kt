@@ -22,6 +22,8 @@ import com.wristcomic.data.ReaderBackground
 import com.wristcomic.data.ReaderSettings
 import com.wristcomic.data.ReadingDirection
 import com.wristcomic.data.ReadingMode
+import com.wristcomic.data.ReadingStats
+import com.wristcomic.data.ReadingStatsStore
 import com.wristcomic.data.SettingsStore
 import com.wristcomic.data.remote.ChapterDownloader
 import com.wristcomic.data.remote.CopyMangaApi
@@ -53,6 +55,12 @@ data class LibraryUiState(
 
 enum class DiscoverMode { POPULAR, SEARCH }
 
+data class StorageSummary(
+    val comicsBytes: Long = 0L,
+    val cacheBytes: Long = 0L,
+    val readChaptersCount: Int = 0
+)
+
 data class OnlineUiState(
     val query: String = "",
     val mode: DiscoverMode = DiscoverMode.POPULAR,
@@ -82,6 +90,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ComicRepository(application)
     private val progress = ProgressStore(application)
     private val historyStore = HistoryStore(application)
+    private val statsStore = ReadingStatsStore(application)
     private val settingsStore = SettingsStore(application)
     private val downloader = ChapterDownloader(repository.comicsDir)
 
@@ -90,6 +99,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _history = MutableStateFlow(historyStore.load())
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
+
+    private val _readingStats = MutableStateFlow(statsStore.load())
+    val readingStats: StateFlow<ReadingStats> = _readingStats.asStateFlow()
+
+    private val _storageSummary = MutableStateFlow(StorageSummary())
+    val storageSummary: StateFlow<StorageSummary> = _storageSummary.asStateFlow()
 
     private val _settings = MutableStateFlow(settingsStore.load())
     val settings: StateFlow<ReaderSettings> = _settings.asStateFlow()
@@ -249,7 +264,91 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markOpened(comicId: String) = progress.markOpened(comicId)
 
-    fun savePage(comicId: String, page: Int) = progress.setLastPage(comicId, page)
+    fun savePage(comicId: String, page: Int, pageCount: Int = 0) {
+        val prev = progress.lastPage(comicId)
+        progress.setLastPage(comicId, page)
+        if (page != prev && page > 0) {
+            _readingStats.value = statsStore.recordPageTurn(1)
+        }
+        if (pageCount > 1 && page >= pageCount - 1) {
+            _readingStats.value = statsStore.recordChapterCompleted(comicId)
+        }
+    }
+
+    fun recordReadingMinutes(minutes: Int) {
+        if (minutes > 0) {
+            _readingStats.value = statsStore.recordReadMinutes(minutes)
+        }
+    }
+
+    fun refreshStorageSummary() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val comicsBytes = folderSize(repository.comicsDir)
+            val cacheBytes = folderSize(getApplication<Application>().cacheDir)
+            val readChapters = countReadChapters()
+            _storageSummary.value = StorageSummary(
+                comicsBytes = comicsBytes,
+                cacheBytes = cacheBytes,
+                readChaptersCount = readChapters
+            )
+        }
+    }
+
+    suspend fun clearTempCache(): Long = withContext(Dispatchers.IO) {
+        val cacheDir = getApplication<Application>().cacheDir
+        val before = folderSize(cacheDir)
+        PageCache.clear()
+        imageCache.evictAll()
+        runCatching {
+            cacheDir.listFiles().orEmpty().forEach { it.deleteRecursively() }
+        }
+        refreshStorageSummary()
+        before
+    }
+
+    suspend fun cleanupReadChapters(): Int = withContext(Dispatchers.IO) {
+        var deleted = 0
+        for (entry in _library.value.items) {
+            val comic = entry.comic
+            if (!comic.isMultiChapter || comic.chapters.size <= 1) continue
+            val candidates = comic.chapters.dropLast(1)
+            for (ch in candidates) {
+                val last = progress.lastPage(ch.id)
+                if (ch.pageCount > 0 && last >= ch.pageCount - 1) {
+                    if (repository.deleteChapter(comic, ch) == null) {
+                        progress.clear(ch.id)
+                        deleted++
+                    }
+                }
+            }
+        }
+        if (deleted > 0) {
+            refresh()
+        }
+        refreshStorageSummary()
+        deleted
+    }
+
+    private fun countReadChapters(): Int {
+        var count = 0
+        for (entry in _library.value.items) {
+            val comic = entry.comic
+            if (!comic.isMultiChapter || comic.chapters.size <= 1) continue
+            for (ch in comic.chapters.dropLast(1)) {
+                val last = progress.lastPage(ch.id)
+                if (ch.pageCount > 0 && last >= ch.pageCount - 1) {
+                    count++
+                }
+            }
+        }
+        return count
+    }
+
+    private fun folderSize(dir: java.io.File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.listFiles().orEmpty().sumOf { folderSize(it) }
+    }
 
     fun clearAllProgress() {
         progress.clearAll()

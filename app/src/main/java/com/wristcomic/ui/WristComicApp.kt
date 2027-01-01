@@ -89,6 +89,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val online by mainViewModel.online.collectAsStateWithLifecycle()
     val downloads by mainViewModel.downloads.collectAsStateWithLifecycle()
     val history by mainViewModel.history.collectAsStateWithLifecycle()
+    val readingStats by mainViewModel.readingStats.collectAsStateWithLifecycle()
+    val storageSummary by mainViewModel.storageSummary.collectAsStateWithLifecycle()
 
     var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
     var navForward by remember { mutableStateOf(true) }
@@ -193,6 +195,13 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     }
 
     val readerActive = route == ROUTE_READER || route == ROUTE_ONLINE_READER
+    LaunchedEffect(readerActive) {
+        if (!readerActive) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(60_000L)
+            mainViewModel.recordReadingMinutes(1)
+        }
+    }
     val launchAlpha by animateFloatAsState(
         targetValue = if (appEntered || !settings.animations) 1f else 0f,
         animationSpec = tween(durationMillis = if (settings.animations) 260 else 0, easing = FastOutSlowInEasing),
@@ -431,7 +440,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 onAutoScrollSpeedChange = mainViewModel::setAutoScrollSpeed,
                                 onWristFlipChange = mainViewModel::setWristFlip,
                                 onPageChanged = { page ->
-                                    mainViewModel.savePage("online:$onlineChapterId", page)
+                                    mainViewModel.savePage("online:$onlineChapterId", page, source.pageCount)
                                     mainViewModel.recordOnlineHistory(
                                         albumId = onlineAlbumId,
                                         albumName = onlineAlbumName,
@@ -579,7 +588,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     onAutoScrollSpeedChange = mainViewModel::setAutoScrollSpeed,
                                     onWristFlipChange = mainViewModel::setWristFlip,
                                     onPageChanged = { page ->
-                                        mainViewModel.savePage(activeSourceKey, page)
+                                        mainViewModel.savePage(activeSourceKey, page, source.pageCount)
                                         mainViewModel.recordLocalHistory(
                                             comic = comic,
                                             chapter = activeChapter,
@@ -598,6 +607,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     SettingsScreen(
                         settings = settings,
                         storagePath = library.storagePath,
+                        storageSummary = storageSummary,
                         comicCount = library.items.size,
                         apiBase = apiBase,
                         onBack = { navigateBack() },
@@ -618,11 +628,15 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         onAnimationsChange = mainViewModel::setAnimations,
                         onHapticsChange = mainViewModel::setHaptics,
                         onBetaUpdatesChange = mainViewModel::setBetaUpdates,
+                        onUseUpdateMirrorChange = mainViewModel::setUseUpdateMirror,
                         onAccentThemeChange = mainViewModel::setAccentTheme,
                         onReaderBackgroundChange = mainViewModel::setReaderBackground,
                         onApiBaseChange = mainViewModel::setApiBase,
                         onResetApiBase = mainViewModel::resetApiBase,
                         onTestConnection = { mainViewModel.testConnection() },
+                        onRefreshStorage = { mainViewModel.refreshStorageSummary() },
+                        onClearTempCache = { mainViewModel.clearTempCache() },
+                        onCleanupReadChapters = { mainViewModel.cleanupReadChapters() },
                         onClearAllProgress = mainViewModel::clearAllProgress
                     )
                 }
@@ -635,6 +649,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     AboutScreen(
                         autoCheckUpdate = aboutAutoCheckUpdate,
                         betaUpdates = settings.betaUpdates,
+                        useUpdateMirror = settings.useUpdateMirror,
+                        readingStats = readingStats,
                         onBetaUpdatesChange = mainViewModel::setBetaUpdates,
                         onBack = {
                             aboutAutoCheckUpdate = false
