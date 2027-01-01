@@ -14,6 +14,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -25,7 +26,8 @@ data class ReleaseUpdateInfo(
     val apkName: String,
     val apkUrl: String,
     val apkSizeBytes: Long,
-    val hasUpdate: Boolean
+    val hasUpdate: Boolean,
+    val isPreRelease: Boolean = false
 )
 
 sealed interface InstallLaunchResult {
@@ -37,63 +39,83 @@ sealed interface InstallLaunchResult {
 object AppUpdater {
     private const val LATEST_RELEASE_API =
         "https://api.github.com/repos/kxkl2077/WristComic/releases/latest"
+    private const val ALL_RELEASES_API =
+        "https://api.github.com/repos/kxkl2077/WristComic/releases?per_page=10"
 
-    suspend fun checkLatestRelease(): Result<ReleaseUpdateInfo> = withContext(Dispatchers.IO) {
-        runCatching {
-            val request = Request.Builder()
-                .url(LATEST_RELEASE_API)
-                .header("Accept", "application/vnd.github+json")
-                .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
-                .build()
+    suspend fun checkLatestRelease(includePreRelease: Boolean = false): Result<ReleaseUpdateInfo> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val url = if (includePreRelease) ALL_RELEASES_API else LATEST_RELEASE_API
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/vnd.github+json")
+                    .header("User-Agent", "WristComic/${BuildConfig.VERSION_NAME}")
+                    .build()
 
-            CopyMangaApi.sharedClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    error("检查失败（HTTP ${response.code}）")
-                }
-                val body = response.body?.string().orEmpty()
-                if (body.isBlank()) error("返回内容为空")
+                CopyMangaApi.sharedClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) {
+                        error("检查失败（HTTP ${response.code}）")
+                    }
+                    val body = response.body?.string().orEmpty()
+                    if (body.isBlank()) error("返回内容为空")
 
-                val json = JSONObject(body)
-                val tagName = json.optString("tag_name").trim()
-                val versionName = tagName.removePrefix("v").removePrefix("V").trim()
-                if (versionName.isBlank()) error("未解析到版本号")
-
-                val notes = json.optString("body").trim()
-                val assets = json.optJSONArray("assets")
-                var apkName = ""
-                var apkUrl = ""
-                var apkSize = 0L
-
-                if (assets != null) {
-                    for (i in 0 until assets.length()) {
-                        val asset = assets.optJSONObject(i) ?: continue
-                        val name = asset.optString("name")
-                        val url = asset.optString("browser_download_url")
-                        if (name.endsWith(".apk", ignoreCase = true) && url.isNotBlank()) {
-                            apkName = name
-                            apkUrl = url
-                            apkSize = asset.optLong("size", 0L)
+                    val json = if (includePreRelease) {
+                        val list = JSONArray(body)
+                        var picked: JSONObject? = null
+                        for (i in 0 until list.length()) {
+                            val item = list.optJSONObject(i) ?: continue
+                            if (item.optBoolean("draft", false)) continue
+                            picked = item
                             break
                         }
+                        picked ?: error("暂无可用发布版本")
+                    } else {
+                        JSONObject(body)
                     }
-                }
 
-                if (apkUrl.isBlank()) {
-                    error("该版本暂未上传 APK 安装包")
-                }
+                    val tagName = json.optString("tag_name").trim()
+                    val versionName = tagName.removePrefix("v").removePrefix("V").trim()
+                    if (versionName.isBlank()) error("未解析到版本号")
 
-                ReleaseUpdateInfo(
-                    tagName = tagName,
-                    versionName = versionName,
-                    releaseNotes = notes,
-                    apkName = apkName,
-                    apkUrl = apkUrl,
-                    apkSizeBytes = apkSize,
-                    hasUpdate = isNewerVersion(versionName, BuildConfig.VERSION_NAME)
-                )
+                    val isPre = json.optBoolean("prerelease", false) ||
+                        versionName.contains('-')
+                    val notes = json.optString("body").trim()
+                    val assets = json.optJSONArray("assets")
+                    var apkName = ""
+                    var apkUrl = ""
+                    var apkSize = 0L
+
+                    if (assets != null) {
+                        for (i in 0 until assets.length()) {
+                            val asset = assets.optJSONObject(i) ?: continue
+                            val name = asset.optString("name")
+                            val downloadUrl = asset.optString("browser_download_url")
+                            if (name.endsWith(".apk", ignoreCase = true) && downloadUrl.isNotBlank()) {
+                                apkName = name
+                                apkUrl = downloadUrl
+                                apkSize = asset.optLong("size", 0L)
+                                break
+                            }
+                        }
+                    }
+
+                    if (apkUrl.isBlank()) {
+                        error("该版本暂未上传 APK 安装包")
+                    }
+
+                    ReleaseUpdateInfo(
+                        tagName = tagName,
+                        versionName = versionName,
+                        releaseNotes = notes,
+                        apkName = apkName,
+                        apkUrl = apkUrl,
+                        apkSizeBytes = apkSize,
+                        hasUpdate = isNewerVersion(versionName, BuildConfig.VERSION_NAME),
+                        isPreRelease = isPre
+                    )
+                }
             }
         }
-    }
 
     suspend fun downloadApk(
         context: Context,
@@ -215,15 +237,19 @@ object AppUpdater {
     }
 
     fun isNewerVersion(remote: String, local: String): Boolean {
-        val remoteParts = parseVersionNumbers(remote)
-        val localParts = parseVersionNumbers(local)
-        val maxLen = maxOf(remoteParts.size, localParts.size)
+        val rCore = parseVersionNumbers(remote)
+        val lCore = parseVersionNumbers(local)
+        val maxLen = maxOf(rCore.size, lCore.size)
         for (i in 0 until maxLen) {
-            val r = remoteParts.getOrElse(i) { 0 }
-            val l = localParts.getOrElse(i) { 0 }
+            val r = rCore.getOrElse(i) { 0 }
+            val l = lCore.getOrElse(i) { 0 }
             if (r != l) return r > l
         }
-        return false
+        // Same numeric core: compare pre-release qualifiers (alpha < beta < rc < stable).
+        val rPre = parsePreReleaseRank(remote)
+        val lPre = parsePreReleaseRank(local)
+        if (rPre.first != lPre.first) return rPre.first > lPre.first
+        return rPre.second > lPre.second
     }
 
     private fun parseVersionNumbers(raw: String): List<Int> {
@@ -231,6 +257,20 @@ object AppUpdater {
         return core.split('.').map { part ->
             part.takeWhile { it.isDigit() }.toIntOrNull() ?: 0
         }
+    }
+
+    private fun parsePreReleaseRank(raw: String): Pair<Int, Int> {
+        val cleaned = raw.trim().removePrefix("v").removePrefix("V")
+        val suffix = cleaned.substringAfter('-', "").lowercase()
+        if (suffix.isBlank()) return 4 to 0 // stable release beats any pre-release
+        val stage = when {
+            suffix.startsWith("rc") -> 3
+            suffix.startsWith("beta") -> 2
+            suffix.startsWith("alpha") -> 1
+            else -> 0
+        }
+        val num = Regex("\\d+").find(suffix)?.value?.toIntOrNull() ?: 0
+        return stage to num
     }
 
     fun formatSize(bytes: Long): String {

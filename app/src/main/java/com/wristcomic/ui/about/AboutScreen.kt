@@ -3,6 +3,7 @@ package com.wristcomic.ui.about
 import android.graphics.RuntimeShader
 import android.os.Build
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,10 +14,12 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -26,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +74,8 @@ import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Button as MiuixButton
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
@@ -155,6 +161,8 @@ private sealed interface UpdateUiState {
 @Composable
 fun AboutScreen(
     autoCheckUpdate: Boolean = false,
+    betaUpdates: Boolean = false,
+    onBetaUpdatesChange: (Boolean) -> Unit = {},
     onBack: () -> Unit
 ) {
     val listState = rememberScalingLazyListState(initialCenterItemIndex = 0)
@@ -186,11 +194,11 @@ fun AboutScreen(
         updateState = UpdateUiState.Idle
     }
 
-    fun startCheck() {
+    fun startCheck(includeBeta: Boolean = betaUpdates) {
         activeJob?.cancel()
         updateState = UpdateUiState.Checking
         activeJob = scope.launch {
-            val result = AppUpdater.checkLatestRelease()
+            val result = AppUpdater.checkLatestRelease(includePreRelease = includeBeta)
             if (activeJob == null) return@launch
             result.fold(
                 onSuccess = { info ->
@@ -346,9 +354,18 @@ fun AboutScreen(
             item {
                 UpdateGlassCard(
                     state = updateState,
+                    betaUpdates = betaUpdates,
                     downloadedBytes = downloadedBytes,
                     totalBytes = totalBytes,
-                    onCheck = ::startCheck,
+                    onToggleChannel = { nextBeta ->
+                        if (nextBeta != betaUpdates) {
+                            onBetaUpdatesChange(nextBeta)
+                            if (updateState !is UpdateUiState.Downloading) {
+                                startCheck(includeBeta = nextBeta)
+                            }
+                        }
+                    },
+                    onCheck = { startCheck(includeBeta = betaUpdates) },
                     onDownload = ::startDownload,
                     onCancel = ::cancelAndReset,
                     onInstall = ::triggerInstall
@@ -415,49 +432,37 @@ fun AboutScreen(
 @Composable
 private fun UpdateGlassCard(
     state: UpdateUiState,
+    betaUpdates: Boolean,
     downloadedBytes: Long,
     totalBytes: Long,
+    onToggleChannel: (Boolean) -> Unit,
     onCheck: () -> Unit,
     onDownload: (ReleaseUpdateInfo) -> Unit,
     onCancel: () -> Unit,
     onInstall: (ReleaseUpdateInfo, File) -> Unit
 ) {
-    HyperGlassCard {
+    HyperGlassCard(modifier = Modifier.animateContentSize()) {
+        // Header row: title on left, sleek compact glass segmented toggle on right
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             AppText("软件更新", style = WristType.Label, color = Color.White)
-            when (state) {
-                is UpdateUiState.Available -> StatusBadge("有新版本")
-                is UpdateUiState.UpToDate -> StatusBadge(
-                    text = "已是最新",
-                    containerColor = WristColors.MintTint,
-                    contentColor = WristColors.Mint
-                )
-                is UpdateUiState.ReadyToInstall -> StatusBadge(
-                    text = "待安装",
-                    containerColor = WristColors.MintTint,
-                    contentColor = WristColors.Mint
-                )
-                is UpdateUiState.Downloading -> StatusBadge("下载中")
-                else -> Unit
-            }
+            GlassChannelSegment(
+                betaSelected = betaUpdates,
+                enabled = state !is UpdateUiState.Downloading,
+                onSelect = onToggleChannel
+            )
         }
-        Spacer(Modifier.height(8.dp))
+
+        Spacer(Modifier.height(10.dp))
 
         when (state) {
             UpdateUiState.Idle -> {
-                AppText(
-                    text = "检查 GitHub Releases 最新版本并下载安装。",
-                    style = WristType.Caption,
-                    color = GlassMuted
-                )
-                Spacer(Modifier.height(10.dp))
-                PillButton(
+                GlassActionPill(
                     text = "检查更新",
-                    selected = true,
+                    primary = true,
                     onClick = onCheck,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -467,47 +472,73 @@ private fun UpdateGlassCard(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 6.dp),
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    LoadingSpinner(size = 18.dp)
+                    LoadingSpinner(size = 16.dp, color = Color(0xFF70A4FF))
                     Spacer(Modifier.size(8.dp))
-                    AppText("正在检查新版本…", style = WristType.Caption, color = GlassMuted)
+                    AppText("正在检查…", style = WristType.Caption, color = GlassMuted)
                 }
             }
 
             is UpdateUiState.UpToDate -> {
-                AppText(
-                    text = "当前 v${BuildConfig.VERSION_NAME} 已是最新版本（线上 ${state.latestTag}）。",
-                    style = WristType.Caption,
-                    color = WristColors.Mint
-                )
-                Spacer(Modifier.height(10.dp))
-                PillButton(
-                    text = "重新检查",
-                    onClick = onCheck,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        AppText("已是最新版本", style = WristType.Caption, color = WristColors.Mint)
+                        AppText(
+                            text = "线上 ${state.latestTag}",
+                            style = WristType.Overline,
+                            color = GlassMuted,
+                            maxLines = 1
+                        )
+                    }
+                    MiuixIconButton(
+                        onClick = onCheck,
+                        backgroundColor = Color(0x28FFFFFF),
+                        cornerRadius = 15.dp,
+                        minHeight = 30.dp,
+                        minWidth = 30.dp
+                    ) {
+                        AppIcon(Icons.Default.Refresh, Color.White, Modifier.size(15.dp))
+                    }
+                }
             }
 
             is UpdateUiState.Available -> {
                 val sizeLabel = AppUpdater.formatSize(state.info.apkSizeBytes)
-                AppText(
-                    text = buildString {
-                        append("发现新版本 ${state.info.tagName}")
-                        if (sizeLabel.isNotBlank()) append(" · $sizeLabel")
-                    },
-                    style = WristType.Label,
-                    color = WristColors.AccentSoft
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    AppText(
+                        text = buildString {
+                            append(state.info.tagName)
+                            if (sizeLabel.isNotBlank()) append(" · $sizeLabel")
+                        },
+                        style = WristType.Label,
+                        color = Color(0xFF8AB4FF),
+                        maxLines = 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                    StatusBadge(
+                        text = if (state.info.isPreRelease) "测试版" else "正式版",
+                        containerColor = Color(0x304F9BFF),
+                        contentColor = Color(0xFF9AC2FF)
+                    )
+                }
                 if (state.info.releaseNotes.isNotBlank()) {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(5.dp))
                     AppText(
                         text = state.info.releaseNotes,
-                        style = WristType.Caption,
+                        style = WristType.Overline,
                         color = GlassMuted,
-                        maxLines = 6
+                        maxLines = 5
                     )
                 }
                 Spacer(Modifier.height(10.dp))
@@ -515,16 +546,17 @@ private fun UpdateGlassCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PillButton(
+                    GlassActionPill(
                         text = "取消",
+                        primary = false,
                         onClick = onCancel,
-                        modifier = Modifier.weight(0.75f)
+                        modifier = Modifier.weight(0.72f)
                     )
-                    PillButton(
+                    GlassActionPill(
                         text = "下载更新",
-                        selected = true,
+                        primary = true,
                         onClick = { onDownload(state.info) },
-                        modifier = Modifier.weight(1.25f)
+                        modifier = Modifier.weight(1.28f)
                     )
                 }
             }
@@ -540,18 +572,18 @@ private fun UpdateGlassCard(
                 val totalLabel = AppUpdater.formatSize(totalBytes)
                 AppText(
                     text = if (totalLabel.isNotBlank()) {
-                        "正在下载 ${state.info.tagName} · $pct% ($doneLabel / $totalLabel)"
+                        "${state.info.tagName} · $pct% ($doneLabel / $totalLabel)"
                     } else {
-                        "正在下载 ${state.info.tagName} · $doneLabel"
+                        "${state.info.tagName} · $doneLabel"
                     },
-                    style = WristType.Caption,
+                    style = WristType.Overline,
                     color = GlassMuted,
-                    maxLines = 2
+                    maxLines = 1
                 )
-                Spacer(Modifier.height(8.dp))
-                ProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth(), height = 4.dp)
-                Spacer(Modifier.height(10.dp))
-                PillButton(
+                Spacer(Modifier.height(6.dp))
+                ProgressTrack(progress = progress, modifier = Modifier.fillMaxWidth(), height = 3.5.dp)
+                Spacer(Modifier.height(9.dp))
+                GlassActionPill(
                     text = "取消下载",
                     danger = true,
                     onClick = onCancel,
@@ -561,32 +593,33 @@ private fun UpdateGlassCard(
 
             is UpdateUiState.ReadyToInstall -> {
                 AppText(
-                    text = "${state.info.tagName} 安装包已就绪",
-                    style = WristType.Label,
+                    text = "${state.info.tagName} 已下载就绪",
+                    style = WristType.Caption,
                     color = WristColors.Mint
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(3.dp))
                 AppText(
                     text = state.hint,
-                    style = WristType.Caption,
+                    style = WristType.Overline,
                     color = GlassMuted,
                     maxLines = 3
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(9.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PillButton(
+                    GlassActionPill(
                         text = "取消",
+                        primary = false,
                         onClick = onCancel,
-                        modifier = Modifier.weight(0.75f)
+                        modifier = Modifier.weight(0.72f)
                     )
-                    PillButton(
+                    GlassActionPill(
                         text = "立即安装",
-                        selected = true,
+                        primary = true,
                         onClick = { onInstall(state.info, state.file) },
-                        modifier = Modifier.weight(1.25f)
+                        modifier = Modifier.weight(1.28f)
                     )
                 }
             }
@@ -594,32 +627,125 @@ private fun UpdateGlassCard(
             is UpdateUiState.Error -> {
                 AppText(
                     text = state.message,
-                    style = WristType.Caption,
+                    style = WristType.Overline,
                     color = WristColors.Coral,
                     maxLines = 3
                 )
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(9.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    PillButton(
+                    GlassActionPill(
                         text = "取消",
+                        primary = false,
                         onClick = onCancel,
-                        modifier = Modifier.weight(0.75f)
+                        modifier = Modifier.weight(0.72f)
                     )
-                    PillButton(
-                        text = if (state.retryInfo != null) "重试下载" else "重试检查",
-                        selected = true,
+                    GlassActionPill(
+                        text = if (state.retryInfo != null) "重试下载" else "重试",
+                        primary = true,
                         onClick = {
                             val info = state.retryInfo
                             if (info != null) onDownload(info) else onCheck()
                         },
-                        modifier = Modifier.weight(1.25f)
+                        modifier = Modifier.weight(1.28f)
                     )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun GlassChannelSegment(
+    betaSelected: Boolean,
+    enabled: Boolean,
+    onSelect: (Boolean) -> Unit
+) {
+    MiuixSurface(
+        shape = SmoothRoundedCornerShape(12.dp),
+        color = Color(0x28FFFFFF)
+    ) {
+        Row(
+            modifier = Modifier.padding(2.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            GlassSegmentItem(
+                label = "正式",
+                selected = !betaSelected,
+                enabled = enabled,
+                onClick = { onSelect(false) }
+            )
+            GlassSegmentItem(
+                label = "测试",
+                selected = betaSelected,
+                enabled = enabled,
+                onClick = { onSelect(true) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun GlassSegmentItem(
+    label: String,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(SmoothRoundedCornerShape(10.dp))
+            .background(if (selected) Color(0xD94F8BFF) else Color.Transparent)
+            .let { if (enabled) it.clickable(onClick = onClick) else it }
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        AppText(
+            text = label,
+            style = WristType.Overline.copy(
+                fontSize = 10.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+            ),
+            color = if (selected) Color.White else GlassMuted,
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
+private fun GlassActionPill(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    primary: Boolean = false,
+    danger: Boolean = false
+) {
+    val bgColor = when {
+        danger -> Color(0x40FF453A)
+        primary -> Color(0xCC3B7BFF)
+        else -> Color(0x26FFFFFF)
+    }
+    val fgColor = when {
+        danger -> Color(0xFFFF7A73)
+        else -> Color.White
+    }
+    MiuixButton(
+        onClick = onClick,
+        modifier = modifier.height(34.dp),
+        cornerRadius = 17.dp,
+        minWidth = 36.dp,
+        minHeight = 34.dp,
+        insideMargin = PaddingValues(horizontal = 10.dp, vertical = 5.dp),
+        colors = MiuixButtonDefaults.buttonColors(color = bgColor)
+    ) {
+        AppText(
+            text = text,
+            style = WristType.Caption.copy(fontSize = 11.5.sp, fontWeight = FontWeight.Medium),
+            color = fgColor,
+            maxLines = 1
+        )
     }
 }
 

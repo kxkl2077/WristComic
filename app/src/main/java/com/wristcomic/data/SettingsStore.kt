@@ -28,6 +28,7 @@ data class ReaderSettings(
     val showHints: Boolean = true,
     val animations: Boolean = true,
     val haptics: Boolean = true,
+    val betaUpdates: Boolean = false,
     val readerBrightness: Float = -1f,
     val accentTheme: AccentTheme = AccentTheme.GLACIER,
     val readerBackground: ReaderBackground = ReaderBackground.OLED_BLACK
@@ -51,6 +52,7 @@ class SettingsStore(context: Context) {
         showHints = prefs.getBoolean(KEY_HINTS, true),
         animations = prefs.getBoolean(KEY_ANIMATIONS, true),
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
+        betaUpdates = prefs.getBoolean(KEY_BETA_UPDATES, false),
         readerBrightness = prefs.getFloat(KEY_READER_BRIGHTNESS, -1f),
         accentTheme = runCatching {
             AccentTheme.valueOf(prefs.getString(KEY_ACCENT_THEME, null) ?: AccentTheme.GLACIER.name)
@@ -87,6 +89,10 @@ class SettingsStore(context: Context) {
     var haptics: Boolean
         get() = load().haptics
         set(value) = prefs.edit().putBoolean(KEY_HAPTICS, value).apply()
+
+    var betaUpdates: Boolean
+        get() = load().betaUpdates
+        set(value) = prefs.edit().putBoolean(KEY_BETA_UPDATES, value).apply()
 
     var readerBrightness: Float
         get() = load().readerBrightness
@@ -130,6 +136,7 @@ class SettingsStore(context: Context) {
         const val KEY_HINTS = "show_hints"
         const val KEY_ANIMATIONS = "animations"
         const val KEY_HAPTICS = "haptics"
+        const val KEY_BETA_UPDATES = "beta_updates"
         const val KEY_READER_BRIGHTNESS = "reader_brightness"
         const val KEY_ACCENT_THEME = "accent_theme"
         const val KEY_READER_BG = "reader_background"

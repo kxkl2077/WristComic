@@ -7,9 +7,18 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '发版标签（如 v1.0.8；留空则仅构建并上传 Artifact，不发版）'
+        description: '发版标签（测试版如 v1.0.8-beta.1 / v1.0.8-alpha.1；正式版如 v1.0.8；留空仅构建不发版）'
         required: false
         default: ''
+      channel:
+        description: '发布通道（auto 根据标签自动判断，含 -alpha/-beta/-rc 为测试版）'
+        type: choice
+        required: false
+        default: 'auto'
+        options:
+          - auto
+          - prerelease
+          - release
       notes:
         description: '更新内容（留空则自动根据提交记录生成）'
         required: false
@@ -37,25 +46,46 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Resolve version metadata
+      - name: Resolve version & channel metadata
         id: meta
         shell: bash
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
             TAG_NAME="${GITHUB_REF_NAME}"
             SHOULD_RELEASE="true"
+            CHANNEL_INPUT="auto"
           elif [[ -n "${{ inputs.tag }}" ]]; then
             TAG_NAME="${{ inputs.tag }}"
             SHOULD_RELEASE="true"
+            CHANNEL_INPUT="${{ inputs.channel }}"
           else
             APP_VER="$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)"
             TAG_NAME="v${APP_VER:-dev}"
             SHOULD_RELEASE="false"
+            CHANNEL_INPUT="auto"
           fi
+
           VERSION="${TAG_NAME#v}"
+          IS_PRERELEASE="false"
+          if [[ "$CHANNEL_INPUT" == "prerelease" ]]; then
+            IS_PRERELEASE="true"
+          elif [[ "$CHANNEL_INPUT" == "release" ]]; then
+            IS_PRERELEASE="false"
+          elif [[ "$TAG_NAME" =~ -(alpha|beta|rc|pre|dev|test) ]]; then
+            IS_PRERELEASE="true"
+          fi
+
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            RELEASE_TITLE="WristComic ${TAG_NAME} (测试版)"
+          else
+            RELEASE_TITLE="WristComic ${TAG_NAME}"
+          fi
+
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
           echo "should_release=${SHOULD_RELEASE}" >> "$GITHUB_OUTPUT"
+          echo "is_prerelease=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+          echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
           echo "apk_name=wristcomic-${VERSION}-release.apk" >> "$GITHUB_OUTPUT"
 
       - name: Run static project checks
@@ -102,19 +132,30 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_NOTES: ${{ inputs.notes }}
           TAG_NAME: ${{ steps.meta.outputs.tag }}
+          RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
+          IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           APK_PATH: dist/${{ steps.meta.outputs.apk_name }}
         run: |
+          EXTRA_FLAGS=()
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            EXTRA_FLAGS+=(--prerelease)
+          else
+            EXTRA_FLAGS+=(--latest)
+          fi
+
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$APK_PATH" --clobber
           else
             if [[ -n "$INPUT_NOTES" ]]; then
               printf '%s\n' "$INPUT_NOTES" > release_notes.md
               gh release create "$TAG_NAME" "$APK_PATH" \
-                --title "WristComic ${TAG_NAME}" \
-                --notes-file release_notes.md
+                --title "$RELEASE_TITLE" \
+                --notes-file release_notes.md \
+                "${EXTRA_FLAGS[@]}"
             else
               gh release create "$TAG_NAME" "$APK_PATH" \
-                --title "WristComic ${TAG_NAME}" \
-                --generate-notes
+                --title "$RELEASE_TITLE" \
+                --generate-notes \
+                "${EXTRA_FLAGS[@]}"
             fi
           fi

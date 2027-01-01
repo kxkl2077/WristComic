@@ -400,6 +400,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = settingsStore.load()
     }
 
+    fun setBetaUpdates(enabled: Boolean) {
+        settingsStore.betaUpdates = enabled
+        _settings.value = settingsStore.load()
+    }
+
     fun setReaderBrightness(brightness: Float) {
         val clamped = if (brightness < 0f) -1f else brightness.coerceIn(0.08f, 1f)
         settingsStore.readerBrightness = clamped

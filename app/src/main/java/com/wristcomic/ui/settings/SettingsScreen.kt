@@ -73,6 +73,7 @@ fun SettingsScreen(
     onShowHintsChange: (Boolean) -> Unit,
     onAnimationsChange: (Boolean) -> Unit,
     onHapticsChange: (Boolean) -> Unit,
+    onBetaUpdatesChange: (Boolean) -> Unit,
     onAccentThemeChange: (AccentTheme) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onApiBaseChange: (String) -> Unit,
@@ -310,9 +311,17 @@ fun SettingsScreen(
                     onClick = onOpenHelp
                 )
                 SettingsDivider()
+                MiuixToggleRow(
+                    title = "测试版更新",
+                    summary = if (settings.betaUpdates) "接收 Alpha / Beta 抢先版" else "仅接收稳定正式版",
+                    checked = settings.betaUpdates,
+                    hapticsEnabled = settings.haptics,
+                    onCheckedChange = onBetaUpdatesChange
+                )
+                SettingsDivider()
                 SuperArrow(
                     title = "检查更新",
-                    summary = "下载并安装最新版本",
+                    summary = if (settings.betaUpdates) "测试版通道 · 下载安装" else "正式版通道 · 下载安装",
                     rightText = "v${BuildConfig.VERSION_NAME}",
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     onClick = onCheckUpdate

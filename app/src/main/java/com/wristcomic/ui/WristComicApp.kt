@@ -604,6 +604,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         onShowHintsChange = mainViewModel::setShowHints,
                         onAnimationsChange = mainViewModel::setAnimations,
                         onHapticsChange = mainViewModel::setHaptics,
+                        onBetaUpdatesChange = mainViewModel::setBetaUpdates,
                         onAccentThemeChange = mainViewModel::setAccentTheme,
                         onReaderBackgroundChange = mainViewModel::setReaderBackground,
                         onApiBaseChange = mainViewModel::setApiBase,
@@ -620,6 +621,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 ROUTE_ABOUT -> {
                     AboutScreen(
                         autoCheckUpdate = aboutAutoCheckUpdate,
+                        betaUpdates = settings.betaUpdates,
+                        onBetaUpdatesChange = mainViewModel::setBetaUpdates,
                         onBack = {
                             aboutAutoCheckUpdate = false
                             navigateBack()
