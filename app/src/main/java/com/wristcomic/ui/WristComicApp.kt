@@ -59,7 +59,6 @@ import com.wristcomic.ui.favorites.FavoritesScreen
 import com.wristcomic.ui.help.HelpScreen
 import com.wristcomic.ui.history.HistoryScreen
 import com.wristcomic.ui.library.LibraryScreen
-import com.wristcomic.ui.opds.OpdsScreen
 import com.wristcomic.ui.reader.ChapterItem
 import com.wristcomic.ui.reader.ChapterNavigation
 import com.wristcomic.ui.reader.ReaderScreen
@@ -85,7 +84,6 @@ private const val ROUTE_ABOUT = "about"
 private const val ROUTE_HISTORY = "history"
 private const val ROUTE_FAVORITES = "favorites"
 private const val ROUTE_WIFI_TRANSFER = "wifi_transfer"
-private const val ROUTE_OPDS = "opds"
 
 @Composable
 fun WristComicApp(
@@ -102,7 +100,6 @@ fun WristComicApp(
     val checkingFavorites by mainViewModel.checkingFavorites.collectAsStateWithLifecycle()
     val readingStats by mainViewModel.readingStats.collectAsStateWithLifecycle()
     val storageSummary by mainViewModel.storageSummary.collectAsStateWithLifecycle()
-    val opdsConfig by mainViewModel.opdsConfig.collectAsStateWithLifecycle()
 
     var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
     var navForward by remember { mutableStateOf(true) }
@@ -305,7 +302,6 @@ fun WristComicApp(
                             mainViewModel.openAlbum(item.id)
                             open(ROUTE_ALBUM)
                         },
-                        onOpenOpds = { open(ROUTE_OPDS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },
                         onBack = { navigateBack() },
                         loadCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
@@ -670,7 +666,6 @@ fun WristComicApp(
                         },
                         onOpenHelp = { open(ROUTE_HELP) },
                         onOpenWifiTransfer = { open(ROUTE_WIFI_TRANSFER) },
-                        onOpenOpds = { open(ROUTE_OPDS) },
                         onCheckUpdate = {
                             aboutAutoCheckUpdate = true
                             open(ROUTE_ABOUT)
@@ -718,16 +713,6 @@ fun WristComicApp(
                     WifiTransferScreen(
                         comicsDir = mainViewModel.comicsDir,
                         onFileReceived = { mainViewModel.refresh() },
-                        onBack = { navigateBack() }
-                    )
-                }
-
-                ROUTE_OPDS -> {
-                    OpdsScreen(
-                        initialConfig = opdsConfig,
-                        comicsDir = mainViewModel.comicsDir,
-                        onSaveConfig = mainViewModel::saveOpdsConfig,
-                        onComicImported = { mainViewModel.refresh() },
                         onBack = { navigateBack() }
                     )
                 }

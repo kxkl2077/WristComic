@@ -69,7 +69,6 @@ fun SettingsScreen(
     onOpenAbout: () -> Unit,
     onOpenHelp: () -> Unit,
     onOpenWifiTransfer: () -> Unit = {},
-    onOpenOpds: () -> Unit = {},
     onCheckUpdate: () -> Unit,
     onReadingModeChange: (ReadingMode) -> Unit,
     onPageFitModeChange: (PageFitMode) -> Unit,
@@ -197,13 +196,6 @@ fun SettingsScreen(
                     rightText = if (connectionExpanded) "收起" else "展开",
                     insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
                     onClick = { connectionExpanded = !connectionExpanded }
-                )
-                SettingsDivider()
-                SuperArrow(
-                    title = "自建书库 (OPDS)",
-                    summary = "连接 Komga / Kavita / NAS",
-                    insideMargin = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    onClick = onOpenOpds
                 )
                 SettingsDivider()
                 SuperArrow(
