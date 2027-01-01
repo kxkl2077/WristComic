@@ -2128,12 +2128,14 @@ private fun ReaderOptionsOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(scrollState)
-                .padding(horizontal = 24.dp, vertical = 24.dp),
+                .padding(horizontal = 20.dp, vertical = 26.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2142,223 +2144,242 @@ private fun ReaderOptionsOverlay(
                     label = "完成",
                     selected = true,
                     onClick = onClose,
-                    modifier = Modifier.width(48.dp)
+                    modifier = Modifier.width(50.dp)
                 )
             }
 
-            OptionGroupLabel("阅读模式")
-            Row(
+            // Card 1: Reading layout & zoom
+            MiuixCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                cornerRadius = 20.dp,
+                insideMargin = PaddingValues(11.dp)
             ) {
-                CompactOptionChip(
-                    label = "长条连读",
-                    selected = settings.readingMode == ReadingMode.CONTINUOUS,
-                    onClick = { onReadingModeChange(ReadingMode.CONTINUOUS) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = "单页翻页",
-                    selected = settings.readingMode == ReadingMode.PAGED,
-                    onClick = { onReadingModeChange(ReadingMode.PAGED) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (settings.readingMode == ReadingMode.PAGED) {
-                OptionGroupLabel("单页适配")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CompactOptionChip(
-                        label = "撑满宽度",
-                        selected = settings.pageFitMode == PageFitMode.FIT_WIDTH,
-                        onClick = { onPageFitModeChange(PageFitMode.FIT_WIDTH) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactOptionChip(
-                        label = "适应整页",
-                        selected = settings.pageFitMode == PageFitMode.FIT_SCREEN,
-                        onClick = { onPageFitModeChange(PageFitMode.FIT_SCREEN) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                OptionGroupLabel("翻页方向")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    CompactOptionChip(
-                        label = "左→右",
-                        selected = settings.direction == ReadingDirection.LTR,
-                        onClick = { onDirectionChange(ReadingDirection.LTR) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    CompactOptionChip(
-                        label = "右→左(日漫)",
-                        selected = settings.direction == ReadingDirection.RTL,
-                        onClick = { onDirectionChange(ReadingDirection.RTL) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-            }
-
-            OptionGroupLabel("阅读背景")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CompactOptionChip(
-                    label = ReaderBackground.OLED_BLACK.label,
-                    selected = settings.readerBackground == ReaderBackground.OLED_BLACK,
-                    onClick = { onReaderBackgroundChange(ReaderBackground.OLED_BLACK) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = ReaderBackground.SOFT_GRAY.label,
-                    selected = settings.readerBackground == ReaderBackground.SOFT_GRAY,
-                    onClick = { onReaderBackgroundChange(ReaderBackground.SOFT_GRAY) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            OptionGroupLabel("画面亮度")
-            val isSystemBrightness = settings.readerBrightness < 0f
-            val sliderBrightness = if (isSystemBrightness) 0.55f else settings.readerBrightness.coerceIn(0.08f, 1f)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                AppText(
-                    text = if (isSystemBrightness) "跟随系统" else "独立亮度 ${(sliderBrightness * 100).roundToInt()}%",
-                    style = WristType.Caption,
-                    color = WristColors.TextSecondary,
-                    maxLines = 1
-                )
-                CompactOptionChip(
-                    label = "跟随系统",
-                    selected = isSystemBrightness,
-                    onClick = { onReaderBrightnessChange(-1f) },
-                    modifier = Modifier.width(64.dp)
-                )
-            }
-            MiuixSlider(
-                progress = sliderBrightness,
-                onProgressChange = { value ->
-                    onReaderBrightnessChange(value.coerceIn(0.08f, 1f))
-                },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OptionGroupLabel("护眼与画面增强")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CompactOptionChip(
-                    label = if (settings.nightInvert) "夜间反色:开" else "夜间反色",
-                    selected = settings.nightInvert,
-                    onClick = { onNightInvertChange(!settings.nightInvert) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = if (settings.autoCropMargins) "切白边:开" else "智能切白边",
-                    selected = settings.autoCropMargins,
-                    onClick = { onAutoCropChange(!settings.autoCropMargins) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                AppText(
-                    text = if (settings.warmFilter <= 0.02f) "暖色护眼：关闭" else "暖色护眼 ${(settings.warmFilter * 100).roundToInt()}%",
-                    style = WristType.Caption,
-                    color = WristColors.TextSecondary,
-                    maxLines = 1
-                )
-                if (settings.warmFilter > 0.02f) {
-                    CompactOptionChip(
-                        label = "关闭",
-                        selected = false,
-                        onClick = { onWarmFilterChange(0f) },
-                        modifier = Modifier.width(46.dp)
-                    )
-                }
-            }
-            MiuixSlider(
-                progress = settings.warmFilter.coerceIn(0f, 1f),
-                onProgressChange = { value -> onWarmFilterChange(if (value < 0.03f) 0f else value) },
-                modifier = Modifier.fillMaxWidth()
-            )
-
-            OptionGroupLabel("画面缩放")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                CompactOptionChip(
-                    label = "1×",
-                    selected = activeScale < 1.4f,
-                    onClick = { onSelectZoom(1f) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = "1.8×",
-                    selected = activeScale in 1.4f..2.2f,
-                    onClick = { onSelectZoom(1.8f) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = "2.6×",
-                    selected = activeScale > 2.2f,
-                    onClick = { onSelectZoom(2.6f) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            if (settings.readingMode == ReadingMode.CONTINUOUS) {
-                OptionGroupLabel("自动滚屏")
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    listOf(0 to "关", 1 to "慢", 2 to "中", 3 to "快").forEach { (spd, lbl) ->
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OptionGroupLabel("模式与缩放")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         CompactOptionChip(
-                            label = lbl,
-                            selected = settings.autoScrollSpeed == spd,
-                            onClick = { onAutoScrollSpeedChange(spd) },
+                            label = "长条连读",
+                            selected = settings.readingMode == ReadingMode.CONTINUOUS,
+                            onClick = { onReadingModeChange(ReadingMode.CONTINUOUS) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = "单页翻页",
+                            selected = settings.readingMode == ReadingMode.PAGED,
+                            onClick = { onReadingModeChange(ReadingMode.PAGED) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    if (settings.readingMode == ReadingMode.PAGED) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CompactOptionChip(
+                                label = "撑满宽度",
+                                selected = settings.pageFitMode == PageFitMode.FIT_WIDTH,
+                                onClick = { onPageFitModeChange(PageFitMode.FIT_WIDTH) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompactOptionChip(
+                                label = "适应整页",
+                                selected = settings.pageFitMode == PageFitMode.FIT_SCREEN,
+                                onClick = { onPageFitModeChange(PageFitMode.FIT_SCREEN) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            CompactOptionChip(
+                                label = "左→右",
+                                selected = settings.direction == ReadingDirection.LTR,
+                                onClick = { onDirectionChange(ReadingDirection.LTR) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            CompactOptionChip(
+                                label = "日漫右→左",
+                                selected = settings.direction == ReadingDirection.RTL,
+                                onClick = { onDirectionChange(ReadingDirection.RTL) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CompactOptionChip(
+                            label = "1×",
+                            selected = activeScale < 1.4f,
+                            onClick = { onSelectZoom(1f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = "1.8×",
+                            selected = activeScale in 1.4f..2.2f,
+                            onClick = { onSelectZoom(1.8f) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = "2.6×",
+                            selected = activeScale > 2.2f,
+                            onClick = { onSelectZoom(2.6f) },
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
             }
 
-            OptionGroupLabel("手表快捷")
-            Row(
+            // Card 2: Display, brightness & eye care
+            MiuixCard(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                cornerRadius = 20.dp,
+                insideMargin = PaddingValues(11.dp)
             ) {
-                CompactOptionChip(
-                    label = if (settings.wristFlip) "甩腕翻页:开" else "甩腕翻页",
-                    selected = settings.wristFlip,
-                    onClick = { onWristFlipChange(!settings.wristFlip) },
-                    modifier = Modifier.weight(1f)
-                )
-                CompactOptionChip(
-                    label = "一秒伪装表盘",
-                    selected = false,
-                    onClick = onTriggerDisguise,
-                    modifier = Modifier.weight(1f)
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OptionGroupLabel("显示与护眼")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CompactOptionChip(
+                            label = ReaderBackground.OLED_BLACK.label,
+                            selected = settings.readerBackground == ReaderBackground.OLED_BLACK,
+                            onClick = { onReaderBackgroundChange(ReaderBackground.OLED_BLACK) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = ReaderBackground.SOFT_GRAY.label,
+                            selected = settings.readerBackground == ReaderBackground.SOFT_GRAY,
+                            onClick = { onReaderBackgroundChange(ReaderBackground.SOFT_GRAY) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CompactOptionChip(
+                            label = "反色夜览",
+                            selected = settings.nightInvert,
+                            onClick = { onNightInvertChange(!settings.nightInvert) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = "自动切边",
+                            selected = settings.autoCropMargins,
+                            onClick = { onAutoCropChange(!settings.autoCropMargins) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    val isSystemBrightness = settings.readerBrightness < 0f
+                    val sliderBrightness = if (isSystemBrightness) 0.55f else settings.readerBrightness.coerceIn(0.08f, 1f)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        AppText(
+                            text = if (isSystemBrightness) "亮度 · 系统" else "亮度 ${(sliderBrightness * 100).roundToInt()}%",
+                            style = WristType.Caption,
+                            color = WristColors.TextSecondary,
+                            maxLines = 1
+                        )
+                        CompactOptionChip(
+                            label = "系统",
+                            selected = isSystemBrightness,
+                            onClick = { onReaderBrightnessChange(-1f) },
+                            modifier = Modifier.width(46.dp)
+                        )
+                    }
+                    MiuixSlider(
+                        progress = sliderBrightness,
+                        onProgressChange = { value ->
+                            onReaderBrightnessChange(value.coerceIn(0.08f, 1f))
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        AppText(
+                            text = if (settings.warmFilter <= 0.02f) "暖光 · 关" else "暖光 ${(settings.warmFilter * 100).roundToInt()}%",
+                            style = WristType.Caption,
+                            color = WristColors.TextSecondary,
+                            maxLines = 1
+                        )
+                        if (settings.warmFilter > 0.02f) {
+                            CompactOptionChip(
+                                label = "关闭",
+                                selected = false,
+                                onClick = { onWarmFilterChange(0f) },
+                                modifier = Modifier.width(46.dp)
+                            )
+                        }
+                    }
+                    MiuixSlider(
+                        progress = settings.warmFilter.coerceIn(0f, 1f),
+                        onProgressChange = { value -> onWarmFilterChange(if (value < 0.03f) 0f else value) },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
             }
 
-            Spacer(Modifier.height(2.dp))
+            // Card 3: Watch quick features
+            MiuixCard(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 20.dp,
+                insideMargin = PaddingValues(11.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    OptionGroupLabel("腕上快捷")
+                    if (settings.readingMode == ReadingMode.CONTINUOUS) {
+                        AppText("自动滚屏", style = WristType.Overline, color = WristColors.TextMuted)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            listOf(0 to "关", 1 to "慢", 2 to "中", 3 to "快").forEach { (spd, lbl) ->
+                                CompactOptionChip(
+                                    label = lbl,
+                                    selected = settings.autoScrollSpeed == spd,
+                                    onClick = { onAutoScrollSpeedChange(spd) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        CompactOptionChip(
+                            label = "翻腕翻页",
+                            selected = settings.wristFlip,
+                            onClick = { onWristFlipChange(!settings.wristFlip) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        CompactOptionChip(
+                            label = "伪装表盘",
+                            selected = false,
+                            onClick = onTriggerDisguise,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
             PillButton(
                 text = "继续阅读",
                 selected = true,
@@ -2366,7 +2387,7 @@ private fun ReaderOptionsOverlay(
                 onClick = onClose,
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(14.dp))
         }
     }
 }

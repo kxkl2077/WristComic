@@ -59,7 +59,7 @@
 前往 [Releases](https://github.com/kxkl2077/WristComic/releases) 下载最新的正式版或测试版 APK，通过 ADB 安装到手表：
 
 ```bash
-adb install -r "wristcomic-1.0.8-beta.2-release.apk"
+adb install -r "wristcomic-1.0.8-beta.3-release.apk"
 ```
 
 如果手表桌面未立即刷新图标，可直接通过命令启动：

@@ -297,7 +297,12 @@ fun SettingsScreen(
                     AppText("空间占用", style = WristType.Label)
                     Spacer(Modifier.height(4.dp))
                     AppText(
-                        text = "本地漫画 $comicsSizeText · 临时缓存 $cacheSizeText",
+                        text = buildString {
+                            append("漫画 $comicsSizeText · 缓存 $cacheSizeText")
+                            if (storageSummary.readChaptersCount > 0) {
+                                append("\n已读旧章 ${storageSummary.readChaptersCount} 话可清理")
+                            }
+                        },
                         style = WristType.Caption,
                         color = WristColors.TextSecondary
                     )
@@ -307,7 +312,7 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         PillButton(
-                            text = "清理缓存",
+                            text = "清缓存",
                             tinted = true,
                             modifier = Modifier.weight(1f),
                             onClick = {
@@ -319,11 +324,7 @@ fun SettingsScreen(
                             }
                         )
                         PillButton(
-                            text = if (storageSummary.readChaptersCount > 0) {
-                                "删已读(${storageSummary.readChaptersCount})"
-                            } else {
-                                "删已读章节"
-                            },
+                            text = "删已读",
                             enabled = storageSummary.readChaptersCount > 0,
                             danger = storageSummary.readChaptersCount > 0,
                             modifier = Modifier.weight(1f),

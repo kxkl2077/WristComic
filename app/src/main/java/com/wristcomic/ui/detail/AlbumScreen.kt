@@ -22,7 +22,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -346,14 +350,14 @@ fun AlbumScreen(
             }
 
             item {
-                Row(
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
                     val primaryTarget = resumeChapter ?: album.chapters.firstOrNull()
                     if (primaryTarget != null) {
                         val primaryLabel = if (resumeChapter != null) {
-                            "续读 ${resumeChapter.name.take(5)}"
+                            "续读 ${resumeChapter.name.take(8)}"
                         } else {
                             "开始阅读"
                         }
@@ -361,30 +365,34 @@ fun AlbumScreen(
                             text = primaryLabel,
                             onClick = { onReadChapter(primaryTarget) },
                             selected = true,
-                            modifier = Modifier.weight(1.2f)
+                            icon = Icons.Default.PlayArrow,
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    PillButton(
-                        text = "缓存",
-                        onClick = {
-                            selectedIds = emptySet()
-                            batchMode = true
-                        },
-                        tinted = true,
-                        enabled = album.chapters.isNotEmpty(),
-                        modifier = Modifier.weight(0.75f)
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        PillButton(
+                            text = "缓存",
+                            onClick = {
+                                selectedIds = emptySet()
+                                batchMode = true
+                            },
+                            tinted = true,
+                            icon = Icons.AutoMirrored.Filled.List,
+                            enabled = album.chapters.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        PillButton(
+                            text = if (isFavorite) "已收藏" else "收藏",
+                            onClick = onToggleFavorite,
+                            tinted = isFavorite,
+                            icon = if (isFavorite) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
-            }
-
-            item {
-                PillButton(
-                    text = if (isFavorite) "★ 已收藏追更" else "☆ 收藏追更",
-                    selected = false,
-                    tinted = isFavorite,
-                    onClick = onToggleFavorite,
-                    modifier = Modifier.fillMaxWidth()
-                )
             }
 
             if (albumActiveDownloads > 0 || queuedNotice != null) {

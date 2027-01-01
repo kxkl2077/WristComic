@@ -466,36 +466,37 @@ fun CircleDockAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     primary: Boolean = false,
-    badgeDot: Boolean = false
+    badgeDot: Boolean = false,
+    badgeColor: Color = WristColors.Mint
 ) {
     Column(
         modifier = modifier.padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(4.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Box(modifier = Modifier.size(42.dp), contentAlignment = Alignment.Center) {
+        Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
             MiuixIconButton(
                 onClick = onClick,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(40.dp),
                 backgroundColor = if (primary) MiuixTheme.colorScheme.primary else MiuixTheme.colorScheme.secondaryContainer,
-                cornerRadius = 21.dp,
-                minHeight = 42.dp,
-                minWidth = 42.dp
+                cornerRadius = 20.dp,
+                minHeight = 40.dp,
+                minWidth = 40.dp
             ) {
                 AppIcon(
                     image = icon,
                     tint = if (primary) MiuixTheme.colorScheme.onPrimary else WristColors.Text,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
             }
             if (badgeDot) {
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 5.dp, end = 5.dp)
+                        .padding(top = 4.dp, end = 4.dp)
                         .size(7.dp)
                         .clip(CircleShape)
-                        .background(WristColors.Mint)
+                        .background(badgeColor)
                 )
             }
         }

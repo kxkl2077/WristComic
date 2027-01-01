@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -73,6 +74,7 @@ import com.wristcomic.ui.components.WristCard
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristType
 import kotlinx.coroutines.launch
+import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
 import top.yukonga.miuix.kmp.utils.SmoothRoundedCornerShape
 
 @OptIn(ExperimentalWearFoundationApi::class)
@@ -107,26 +109,59 @@ fun LibraryScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PillButton(
                     text = "发现",
                     onClick = onOpenDiscover,
-                    modifier = Modifier.weight(1f),
-                    selected = true
-                )
-                PillButton(
-                    text = if (favoriteUpdatesCount > 0) "收藏·$favoriteUpdatesCount" else "收藏",
-                    onClick = onOpenFavorites,
-                    modifier = Modifier.weight(1f),
-                    tinted = favoriteUpdatesCount > 0
+                    modifier = Modifier.weight(1.05f),
+                    selected = true,
+                    icon = Icons.Default.Search
                 )
                 PillButton(
                     text = "历史",
                     onClick = onOpenHistory,
-                    modifier = Modifier.weight(0.95f)
+                    modifier = Modifier.weight(0.95f),
+                    icon = Icons.Default.DateRange
                 )
+            }
+        }
+
+        if (favoriteUpdatesCount > 0) {
+            item {
+                MiuixSurface(
+                    onClick = onOpenFavorites,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = SmoothRoundedCornerShape(18.dp),
+                    color = WristColors.CoralTint
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AppIcon(Icons.Default.Star, WristColors.Coral, Modifier.size(15.dp))
+                            AppText(
+                                text = "$favoriteUpdatesCount 部追更收藏有新章节",
+                                style = WristType.Caption,
+                                color = WristColors.Coral,
+                                maxLines = 1
+                            )
+                        }
+                        AppIcon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            WristColors.Coral,
+                            Modifier.size(15.dp)
+                        )
+                    }
+                }
             }
         }
 
@@ -236,16 +271,32 @@ fun LibraryScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircleDockAction(
+                        icon = Icons.Default.Star,
+                        label = if (favoriteUpdatesCount > 0) "收藏·$favoriteUpdatesCount" else "收藏",
+                        onClick = onOpenFavorites,
+                        badgeDot = favoriteUpdatesCount > 0,
+                        badgeColor = WristColors.Coral
+                    )
+                    CircleDockAction(
                         icon = Icons.AutoMirrored.Filled.List,
-                        label = if (activeDownloadCount > 0) "下载($activeDownloadCount)" else "下载",
+                        label = if (activeDownloadCount > 0) "下载·$activeDownloadCount" else "下载",
                         onClick = onOpenDownloads,
-                        badgeDot = activeDownloadCount > 0
+                        badgeDot = activeDownloadCount > 0,
+                        badgeColor = WristColors.Mint
                     )
                     CircleDockAction(Icons.Default.Settings, "设置", onOpenSettings)
                     CircleDockAction(Icons.Default.Info, "关于", onOpenAbout)
-                    CircleDockAction(Icons.Default.Refresh, "刷新", onRefresh)
                 }
             }
+        }
+
+        item {
+            PillButton(
+                text = "刷新书架",
+                icon = Icons.Default.Refresh,
+                onClick = onRefresh,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
