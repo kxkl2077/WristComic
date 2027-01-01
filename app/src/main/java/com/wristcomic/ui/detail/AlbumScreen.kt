@@ -66,6 +66,8 @@ fun AlbumScreen(
     downloads: List<DownloadTask>,
     downloadedIds: Set<String>,
     lastReadChapterId: String? = null,
+    isFavorite: Boolean = false,
+    onToggleFavorite: () -> Unit = {},
     onBack: () -> Unit,
     onSelectGroup: (String) -> Unit,
     onReadChapter: (OnlineChapter) -> Unit,
@@ -370,9 +372,19 @@ fun AlbumScreen(
                         },
                         tinted = true,
                         enabled = album.chapters.isNotEmpty(),
-                        modifier = Modifier.weight(0.8f)
+                        modifier = Modifier.weight(0.75f)
                     )
                 }
+            }
+
+            item {
+                PillButton(
+                    text = if (isFavorite) "★ 已收藏追更" else "☆ 收藏追更",
+                    selected = false,
+                    tinted = isFavorite,
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
             if (albumActiveDownloads > 0 || queuedNotice != null) {

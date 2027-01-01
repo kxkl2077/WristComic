@@ -81,9 +81,11 @@ fun LibraryScreen(
     state: LibraryUiState,
     listState: ScalingLazyListState = rememberScalingLazyListState(initialCenterItemIndex = 0),
     activeDownloadCount: Int = 0,
+    favoriteUpdatesCount: Int = 0,
     onOpenComic: (Comic) -> Unit,
     onRefresh: () -> Unit,
     onOpenDiscover: () -> Unit,
+    onOpenFavorites: () -> Unit = {},
     onOpenHistory: () -> Unit,
     onOpenDownloads: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -105,21 +107,25 @@ fun LibraryScreen(
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PillButton(
                     text = "发现",
                     onClick = onOpenDiscover,
-                    modifier = Modifier.weight(1.05f),
-                    selected = true,
-                    icon = Icons.Default.Search
+                    modifier = Modifier.weight(1f),
+                    selected = true
+                )
+                PillButton(
+                    text = if (favoriteUpdatesCount > 0) "收藏·$favoriteUpdatesCount" else "收藏",
+                    onClick = onOpenFavorites,
+                    modifier = Modifier.weight(1f),
+                    tinted = favoriteUpdatesCount > 0
                 )
                 PillButton(
                     text = "历史",
                     onClick = onOpenHistory,
-                    modifier = Modifier.weight(0.95f),
-                    icon = Icons.Default.DateRange
+                    modifier = Modifier.weight(0.95f)
                 )
             }
         }

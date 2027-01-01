@@ -55,6 +55,7 @@ import com.wristcomic.ui.components.SwipeBackArea
 import com.wristcomic.ui.detail.AlbumScreen
 import com.wristcomic.ui.discover.DiscoverScreen
 import com.wristcomic.ui.download.DownloadsScreen
+import com.wristcomic.ui.favorites.FavoritesScreen
 import com.wristcomic.ui.help.HelpScreen
 import com.wristcomic.ui.history.HistoryScreen
 import com.wristcomic.ui.library.LibraryScreen
@@ -80,6 +81,7 @@ private const val ROUTE_SETTINGS = "settings"
 private const val ROUTE_HELP = "help"
 private const val ROUTE_ABOUT = "about"
 private const val ROUTE_HISTORY = "history"
+private const val ROUTE_FAVORITES = "favorites"
 
 @Composable
 fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
@@ -89,6 +91,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val online by mainViewModel.online.collectAsStateWithLifecycle()
     val downloads by mainViewModel.downloads.collectAsStateWithLifecycle()
     val history by mainViewModel.history.collectAsStateWithLifecycle()
+    val favorites by mainViewModel.favorites.collectAsStateWithLifecycle()
+    val checkingFavorites by mainViewModel.checkingFavorites.collectAsStateWithLifecycle()
     val readingStats by mainViewModel.readingStats.collectAsStateWithLifecycle()
     val storageSummary by mainViewModel.storageSummary.collectAsStateWithLifecycle()
 
@@ -100,6 +104,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val libraryListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val discoverListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     val historyListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    val favoritesListState = rememberScalingLazyListState(initialCenterItemIndex = 0)
     var aboutAutoCheckUpdate by remember { mutableStateOf(false) }
     // Every navigation pushes the page it left, so back always retraces the real path.
     val backStack = remember { mutableStateListOf<String>() }
@@ -273,7 +278,16 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                 }
 
                 ROUTE_ALBUM -> {
-                    val albumId = online.album?.id
+                    val album = online.album
+                    val albumId = album?.id
+                    LaunchedEffect(albumId, album?.chapters?.size) {
+                        if (album != null && album.chapters.isNotEmpty()) {
+                            mainViewModel.syncFavoriteIfTracked(album)
+                        }
+                    }
+                    val isFav = remember(albumId, favorites) {
+                        albumId != null && favorites.any { it.albumId == albumId }
+                    }
                     val downloadedIds = remember(albumId, library.items, downloads) {
                         if (albumId != null) mainViewModel.downloadedChapterIds(albumId) else emptySet()
                     }
@@ -285,6 +299,10 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         downloads = downloads,
                         downloadedIds = downloadedIds,
                         lastReadChapterId = lastReadChapterId,
+                        isFavorite = isFav,
+                        onToggleFavorite = {
+                            online.album?.let { mainViewModel.toggleFavorite(it) }
+                        },
                         onBack = { navigateBack() },
                         onSelectGroup = mainViewModel::switchGroup,
                         onReadChapter = { chapter ->
@@ -659,6 +677,22 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     )
                 }
 
+                ROUTE_FAVORITES -> {
+                    FavoritesScreen(
+                        items = favorites,
+                        checking = checkingFavorites,
+                        listState = favoritesListState,
+                        onOpenAlbum = { albumId ->
+                            mainViewModel.openAlbum(albumId)
+                            open(ROUTE_ALBUM)
+                        },
+                        onRemove = mainViewModel::removeFavorite,
+                        onCheckUpdates = { mainViewModel.checkAllFavoriteUpdates() },
+                        onBack = { navigateBack() },
+                        loadCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
+                    )
+                }
+
                 ROUTE_HISTORY -> {
                     val localCoverMap = remember(library.items) {
                         library.items.associate { it.comic.id to it.cover }
@@ -691,10 +725,12 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                     val activeDownloadCount = downloads.count {
                         it.state == DownloadState.QUEUED || it.state == DownloadState.RUNNING
                     }
+                    val favUpdatesCount = favorites.count { it.hasNewUpdate }
                     LibraryScreen(
                         state = library,
                         listState = libraryListState,
                         activeDownloadCount = activeDownloadCount,
+                        favoriteUpdatesCount = favUpdatesCount,
                         onOpenComic = { comic ->
                             mainViewModel.markOpened(comic.id)
                             readerId = comic.id
@@ -702,6 +738,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                         },
                         onRefresh = { mainViewModel.refresh() },
                         onOpenDiscover = { open(ROUTE_DISCOVER) },
+                        onOpenFavorites = { open(ROUTE_FAVORITES) },
                         onOpenHistory = { open(ROUTE_HISTORY) },
                         onOpenDownloads = { open(ROUTE_DOWNLOADS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },

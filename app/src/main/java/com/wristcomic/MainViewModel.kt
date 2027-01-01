@@ -13,6 +13,8 @@ import com.wristcomic.data.ComicKind
 import com.wristcomic.data.ComicRepository
 import com.wristcomic.data.ComicSource
 import com.wristcomic.data.DownloadAwareComicSource
+import com.wristcomic.data.FavoriteComic
+import com.wristcomic.data.FavoriteStore
 import com.wristcomic.data.HistoryEntry
 import com.wristcomic.data.HistoryStore
 import com.wristcomic.data.PageCache
@@ -90,6 +92,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = ComicRepository(application)
     private val progress = ProgressStore(application)
     private val historyStore = HistoryStore(application)
+    private val favoriteStore = FavoriteStore(application)
     private val statsStore = ReadingStatsStore(application)
     private val settingsStore = SettingsStore(application)
     private val downloader = ChapterDownloader(repository.comicsDir)
@@ -99,6 +102,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _history = MutableStateFlow(historyStore.load())
     val history: StateFlow<List<HistoryEntry>> = _history.asStateFlow()
+
+    private val _favorites = MutableStateFlow(favoriteStore.load())
+    val favorites: StateFlow<List<FavoriteComic>> = _favorites.asStateFlow()
+
+    private val _checkingFavorites = MutableStateFlow(false)
+    val checkingFavorites: StateFlow<Boolean> = _checkingFavorites.asStateFlow()
 
     private val _readingStats = MutableStateFlow(statsStore.load())
     val readingStats: StateFlow<ReadingStats> = _readingStats.asStateFlow()
@@ -315,7 +324,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             for (ch in candidates) {
                 val last = progress.lastPage(ch.id)
                 if (ch.pageCount > 0 && last >= ch.pageCount - 1) {
-                    if (repository.deleteChapter(comic, ch) == null) {
+                    if (runCatching { repository.deleteChapter(comic, ch) }.isSuccess) {
                         progress.clear(ch.id)
                         deleted++
                     }
@@ -422,6 +431,87 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun removeHistory(key: String) {
         _history.value = historyStore.remove(key)
+    }
+
+    fun toggleFavorite(album: OnlineAlbum): Boolean {
+        val current = _favorites.value
+        val exists = current.any { it.albumId == album.id }
+        val next = if (exists) {
+            current.filterNot { it.albumId == album.id }
+        } else {
+            val item = FavoriteComic(
+                albumId = album.id,
+                name = album.name,
+                author = album.author,
+                coverUrl = album.coverUrl,
+                lastChapterCount = album.chapters.size,
+                latestChapterName = album.chapters.lastOrNull()?.name.orEmpty(),
+                hasNewUpdate = false,
+                addedAt = System.currentTimeMillis()
+            )
+            listOf(item) + current
+        }
+        _favorites.value = favoriteStore.save(next)
+        return !exists
+    }
+
+    fun removeFavorite(albumId: String) {
+        _favorites.value = favoriteStore.save(_favorites.value.filterNot { it.albumId == albumId })
+    }
+
+    fun syncFavoriteIfTracked(album: OnlineAlbum) {
+        val current = _favorites.value
+        val idx = current.indexOfFirst { it.albumId == album.id }
+        if (idx < 0) return
+        val old = current[idx]
+        val updated = old.copy(
+            name = album.name.ifBlank { old.name },
+            author = album.author.ifBlank { old.author },
+            coverUrl = album.coverUrl.ifBlank { old.coverUrl },
+            lastChapterCount = maxOf(old.lastChapterCount, album.chapters.size),
+            latestChapterName = album.chapters.lastOrNull()?.name?.ifBlank { old.latestChapterName }
+                ?: old.latestChapterName,
+            hasNewUpdate = false
+        )
+        if (updated != old) {
+            val mutable = current.toMutableList()
+            mutable[idx] = updated
+            _favorites.value = favoriteStore.save(mutable)
+        }
+    }
+
+    suspend fun checkAllFavoriteUpdates(): Int {
+        if (_checkingFavorites.value) return 0
+        val snapshot = _favorites.value
+        if (snapshot.isEmpty()) return 0
+        _checkingFavorites.value = true
+        return try {
+            var updatedCount = 0
+            val resultList = withContext(Dispatchers.IO) {
+                val gate = Semaphore(3)
+                snapshot.map { fav ->
+                    gate.withPermit {
+                        runCatching {
+                            val remote = api().album(fav.albumId)
+                            val newCount = remote.chapters.size
+                            val latestName = remote.chapters.lastOrNull()?.name.orEmpty()
+                            val hasNew = newCount > fav.lastChapterCount ||
+                                (latestName.isNotBlank() && fav.latestChapterName.isNotBlank() && latestName != fav.latestChapterName)
+                            if (hasNew) updatedCount++
+                            fav.copy(
+                                lastChapterCount = maxOf(fav.lastChapterCount, newCount),
+                                latestChapterName = latestName.ifBlank { fav.latestChapterName },
+                                hasNewUpdate = fav.hasNewUpdate || hasNew
+                            )
+                        }.getOrDefault(fav)
+                    }
+                }
+            }
+            _favorites.value = favoriteStore.save(resultList)
+            updatedCount
+        } finally {
+            _checkingFavorites.value = false
+        }
     }
 
     fun clearHistory() {
