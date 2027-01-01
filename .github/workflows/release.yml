@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: '发版标签（测试版如 v1.0.8-beta.1 / v1.0.8-alpha.1；正式版如 v1.0.8；留空仅构建不发版）'
+        description: '发版标签（测试版如 v1.0.8-beta.3；正式版如 v1.0.8；留空仅构建不发版）'
         required: false
         default: ''
       channel:
@@ -20,7 +20,7 @@ on:
           - prerelease
           - release
       notes:
-        description: '更新内容（留空则自动根据提交记录生成）'
+        description: '更新内容（留空则优先读取 CHANGELOG.md 对应版本段落）'
         required: false
         default: ''
 
@@ -43,8 +43,25 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Cache Android & Gradle build cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/build-cache-*
+            ~/.android/build-cache
+            .gradle/configuration-cache
+          key: android-build-cache-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties') }}-${{ github.sha }}
+          restore-keys: |
+            android-build-cache-${{ runner.os }}-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties', 'gradle.properties') }}-
+            android-build-cache-${{ runner.os }}-
+
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
+        with:
+          # Tag pushes default to read-only cache in setup-gradle; explicitly allow writing so
+          # dependencies, transforms, and wrapper stay warm across consecutive releases.
+          cache-read-only: false
+          cache-cleanup: on-success
 
       - name: Resolve version & channel metadata
         id: meta
@@ -110,7 +127,7 @@ jobs:
       - name: Build Release APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleRelease --no-daemon
+          ./gradlew :app:assembleRelease --build-cache --no-daemon
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk "dist/${{ steps.meta.outputs.apk_name }}"
           ls -lh "dist/${{ steps.meta.outputs.apk_name }}"
@@ -128,6 +145,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           INPUT_NOTES: ${{ inputs.notes }}
           TAG_NAME: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
           RELEASE_TITLE: ${{ steps.meta.outputs.release_title }}
           IS_PRERELEASE: ${{ steps.meta.outputs.is_prerelease }}
           APK_PATH: dist/${{ steps.meta.outputs.apk_name }}
@@ -139,26 +157,70 @@ jobs:
             EXTRA_FLAGS+=(--latest)
           fi
 
-          # Build release notes: manual input > annotated tag body > commit list since previous tag
-          TAG_BODY="$(git tag -l --format='%(contents)' "$TAG_NAME" | sed '/^[[:space:]]*$/d' || true)"
-          if [[ -n "$INPUT_NOTES" ]]; then
-            printf '%s\n' "$INPUT_NOTES" > release_notes.md
-          elif [[ -n "$TAG_BODY" && "$TAG_BODY" != "WristComic ${TAG_NAME}" && "$TAG_BODY" != "${TAG_NAME}" ]]; then
-            printf '%s\n' "$TAG_BODY" > release_notes.md
-          else
-            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || true)"
-            if [[ -n "$PREV_TAG" ]]; then
-              git log "${PREV_TAG}..${TAG_NAME}" --no-merges --pretty=format:'- %s' > release_notes.md
-            else
-              git log -n 10 --no-merges --pretty=format:'- %s' > release_notes.md
-            fi
-          fi
+          # Priority: 1. manual input -> 2. CHANGELOG.md section -> 3. true annotated tag -> 4. commit log
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
 
-          if [[ ! -s release_notes.md ]]; then
-            echo "- 常规更新与优化" > release_notes.md
-          fi
+          tag = os.environ["TAG_NAME"].strip()
+          ver = os.environ["VERSION"].strip()
+          manual = os.environ.get("INPUT_NOTES", "").strip()
+          notes = ""
+
+          if manual:
+              notes = manual
+
+          if not notes and Path("CHANGELOG.md").is_file():
+              text = Path("CHANGELOG.md").read_text(encoding="utf-8")
+              pattern = re.compile(
+                  rf"^##\s+\[?v?{re.escape(ver)}\]?.*$",
+                  re.MULTILINE | re.IGNORECASE,
+              )
+              m = pattern.search(text)
+              if m:
+                  rest = text[m.end():]
+                  nxt = re.search(r"^##\s+", rest, re.MULTILINE)
+                  section = rest[:nxt.start()] if nxt else rest
+                  notes = section.strip()
+
+          if not notes:
+              obj_type = subprocess.run(
+                  ["git", "cat-file", "-t", f"refs/tags/{tag}"],
+                  capture_output=True, text=True
+              ).stdout.strip()
+              if obj_type == "tag":
+                  raw = subprocess.run(
+                      ["git", "tag", "-l", "--format=%(contents)", tag],
+                      capture_output=True, text=True
+                  ).stdout.strip()
+                  if raw and raw not in {tag, f"WristComic {tag}"}:
+                      notes = raw
+
+          if not notes:
+              prev = subprocess.run(
+                  ["git", "describe", "--tags", "--abbrev=0", f"{tag}^"],
+                  capture_output=True, text=True
+              ).stdout.strip()
+              cmd = (
+                  ["git", "log", f"{prev}..{tag}", "--no-merges", "--pretty=format:- %s"]
+                  if prev else
+                  ["git", "log", "-n", "10", "--no-merges", "--pretty=format:- %s"]
+              )
+              notes = subprocess.run(cmd, capture_output=True, text=True).stdout.strip()
+
+          if not notes:
+              notes = "- 常规更新与优化"
+
+          Path("release_notes.md").write_text(notes + "\n", encoding="utf-8")
+          PY
+
+          echo "=== Generated release_notes.md ==="
+          cat release_notes.md
 
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
+            gh release edit "$TAG_NAME" \
+              --title "$RELEASE_TITLE" \
+              --notes-file release_notes.md
             gh release upload "$TAG_NAME" "$APK_PATH" --clobber
           else
             gh release create "$TAG_NAME" "$APK_PATH" \
