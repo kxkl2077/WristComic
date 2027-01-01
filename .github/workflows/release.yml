@@ -75,11 +75,7 @@ jobs:
             IS_PRERELEASE="true"
           fi
 
-          if [[ "$IS_PRERELEASE" == "true" ]]; then
-            RELEASE_TITLE="WristComic ${TAG_NAME} (测试版)"
-          else
-            RELEASE_TITLE="WristComic ${TAG_NAME}"
-          fi
+          RELEASE_TITLE="WristComic ${TAG_NAME}"
 
           echo "tag=${TAG_NAME}" >> "$GITHUB_OUTPUT"
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
@@ -143,19 +139,30 @@ jobs:
             EXTRA_FLAGS+=(--latest)
           fi
 
+          # Build release notes: manual input > annotated tag body > commit list since previous tag
+          TAG_BODY="$(git tag -l --format='%(contents)' "$TAG_NAME" | sed '/^[[:space:]]*$/d' || true)"
+          if [[ -n "$INPUT_NOTES" ]]; then
+            printf '%s\n' "$INPUT_NOTES" > release_notes.md
+          elif [[ -n "$TAG_BODY" && "$TAG_BODY" != "WristComic ${TAG_NAME}" && "$TAG_BODY" != "${TAG_NAME}" ]]; then
+            printf '%s\n' "$TAG_BODY" > release_notes.md
+          else
+            PREV_TAG="$(git describe --tags --abbrev=0 "${TAG_NAME}^" 2>/dev/null || true)"
+            if [[ -n "$PREV_TAG" ]]; then
+              git log "${PREV_TAG}..${TAG_NAME}" --no-merges --pretty=format:'- %s' > release_notes.md
+            else
+              git log -n 10 --no-merges --pretty=format:'- %s' > release_notes.md
+            fi
+          fi
+
+          if [[ ! -s release_notes.md ]]; then
+            echo "- 常规更新与优化" > release_notes.md
+          fi
+
           if gh release view "$TAG_NAME" >/dev/null 2>&1; then
             gh release upload "$TAG_NAME" "$APK_PATH" --clobber
           else
-            if [[ -n "$INPUT_NOTES" ]]; then
-              printf '%s\n' "$INPUT_NOTES" > release_notes.md
-              gh release create "$TAG_NAME" "$APK_PATH" \
-                --title "$RELEASE_TITLE" \
-                --notes-file release_notes.md \
-                "${EXTRA_FLAGS[@]}"
-            else
-              gh release create "$TAG_NAME" "$APK_PATH" \
-                --title "$RELEASE_TITLE" \
-                --generate-notes \
-                "${EXTRA_FLAGS[@]}"
-            fi
+            gh release create "$TAG_NAME" "$APK_PATH" \
+              --title "$RELEASE_TITLE" \
+              --notes-file release_notes.md \
+              "${EXTRA_FLAGS[@]}"
           fi
