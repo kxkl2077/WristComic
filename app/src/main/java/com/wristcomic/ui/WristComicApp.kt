@@ -402,6 +402,9 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 }
                             } else {
                                 null
+                            },
+                            onPrefetchNext = nextChapter?.let { ch ->
+                                { mainViewModel.prefetchOnlineChapter(onlineAlbumId, ch) }
                             }
                         )
                         key("online:$onlineChapterId") {
@@ -422,6 +425,9 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 onPageFitModeChange = mainViewModel::setPageFitMode,
                                 onReaderBackgroundChange = mainViewModel::setReaderBackground,
                                 onReaderBrightnessChange = mainViewModel::setReaderBrightness,
+                                onNightInvertChange = mainViewModel::setNightInvert,
+                                onWarmFilterChange = mainViewModel::setWarmFilter,
+                                onAutoCropChange = mainViewModel::setAutoCropMargins,
                                 onPageChanged = { page ->
                                     mainViewModel.savePage("online:$onlineChapterId", page)
                                     mainViewModel.recordOnlineHistory(
@@ -565,6 +571,9 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     onPageFitModeChange = mainViewModel::setPageFitMode,
                                     onReaderBackgroundChange = mainViewModel::setReaderBackground,
                                     onReaderBrightnessChange = mainViewModel::setReaderBrightness,
+                                    onNightInvertChange = mainViewModel::setNightInvert,
+                                    onWarmFilterChange = mainViewModel::setWarmFilter,
+                                    onAutoCropChange = mainViewModel::setAutoCropMargins,
                                     onPageChanged = { page ->
                                         mainViewModel.savePage(activeSourceKey, page)
                                         mainViewModel.recordLocalHistory(

@@ -29,6 +29,7 @@ import com.wristcomic.data.remote.DownloadState
 import com.wristcomic.data.remote.DownloadTask
 import com.wristcomic.data.remote.OnlineAlbum
 import com.wristcomic.data.remote.OnlineChapter
+import com.wristcomic.data.remote.OnlineChapterDetail
 import com.wristcomic.data.remote.OnlineSearchItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -110,6 +111,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     private val downloadGate = Semaphore(2)
     private val downloadJobs = ConcurrentHashMap<String, Job>()
+    private val prefetchedChapters = ConcurrentHashMap<String, OnlineChapterDetail>()
+    private val prefetchingKeys = ConcurrentHashMap.newKeySet<String>()
 
     private var refreshJob: Job? = null
     private var discoverJob: Job? = null
@@ -405,9 +408,44 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         _settings.value = settingsStore.load()
     }
 
+    fun setUseUpdateMirror(enabled: Boolean) {
+        settingsStore.useUpdateMirror = enabled
+        _settings.value = settingsStore.load()
+    }
+
     fun setReaderBrightness(brightness: Float) {
         val clamped = if (brightness < 0f) -1f else brightness.coerceIn(0.08f, 1f)
         settingsStore.readerBrightness = clamped
+        _settings.value = settingsStore.load()
+    }
+
+    fun setNightInvert(enabled: Boolean) {
+        settingsStore.nightInvert = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setWarmFilter(level: Float) {
+        settingsStore.warmFilter = level.coerceIn(0f, 1f)
+        _settings.value = settingsStore.load()
+    }
+
+    fun setAutoCropMargins(enabled: Boolean) {
+        settingsStore.autoCropMargins = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setAutoScrollSpeed(speed: Int) {
+        settingsStore.autoScrollSpeed = speed.coerceIn(0, 3)
+        _settings.value = settingsStore.load()
+    }
+
+    fun setWristFlip(enabled: Boolean) {
+        settingsStore.wristFlip = enabled
+        _settings.value = settingsStore.load()
+    }
+
+    fun setDisguiseWatch(enabled: Boolean) {
+        settingsStore.disguiseWatch = enabled
         _settings.value = settingsStore.load()
     }
 
@@ -613,7 +651,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     suspend fun loadChapter(albumId: String, albumName: String, chapter: OnlineChapter): ComicSource? {
         return runCatching {
             withContext(Dispatchers.IO) {
-                val detail = api().chapter(albumId, chapter.chapterId)
+                val cacheKey = "$albumId:${chapter.chapterId}"
+                val detail = prefetchedChapters.remove(cacheKey) ?: api().chapter(albumId, chapter.chapterId)
                 // 边看边下：如果这章正在缓存（或已缓存），阅读器直接复用下载目录
                 val folder = downloader.chapterFolder(albumName, chapter)
                 DownloadAwareComicSource(
@@ -626,6 +665,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             }
         }.getOrNull()
+    }
+
+    fun prefetchOnlineChapter(albumId: String, chapter: OnlineChapter) {
+        val cacheKey = "$albumId:${chapter.chapterId}"
+        if (prefetchedChapters.containsKey(cacheKey) || !prefetchingKeys.add(cacheKey)) return
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                if (prefetchedChapters.size > 6) prefetchedChapters.clear()
+                val detail = api().chapter(albumId, chapter.chapterId)
+                if (detail.images.isNotEmpty()) {
+                    prefetchedChapters[cacheKey] = detail
+                }
+            } catch (_: Throwable) {
+                // Silent prefetch failure is harmless.
+            } finally {
+                prefetchingKeys.remove(cacheKey)
+            }
+        }
     }
 
     // ---------------- 下载 ----------------

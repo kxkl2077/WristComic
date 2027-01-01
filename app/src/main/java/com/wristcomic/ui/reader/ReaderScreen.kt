@@ -88,6 +88,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -156,7 +158,8 @@ data class ChapterNavigation(
     val nextTitle: String? = null,
     val onPrev: (() -> Unit)? = null,
     val onNext: (() -> Unit)? = null,
-    val onSelectChapter: ((Int) -> Unit)? = null
+    val onSelectChapter: ((Int) -> Unit)? = null,
+    val onPrefetchNext: (() -> Unit)? = null
 ) {
     val canPickChapter: Boolean
         get() = chapters.size > 1 && onSelectChapter != null
@@ -190,6 +193,9 @@ fun ReaderScreen(
     onPageFitModeChange: (PageFitMode) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit = {},
     onReaderBrightnessChange: (Float) -> Unit = {},
+    onNightInvertChange: (Boolean) -> Unit = {},
+    onWarmFilterChange: (Float) -> Unit = {},
+    onAutoCropChange: (Boolean) -> Unit = {},
     onPageChanged: (Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -220,6 +226,24 @@ fun ReaderScreen(
     val continuous = settings.readingMode == ReadingMode.CONTINUOUS
     val isRtl = settings.direction == ReadingDirection.RTL
     val fitWidth = settings.pageFitMode == PageFitMode.FIT_WIDTH
+    val cropMargins = settings.autoCropMargins
+    val imageColorFilter = remember(settings.nightInvert) {
+        if (settings.nightInvert) {
+            // Soft OLED inversion: pure white paper -> pure OLED black, ink -> comfortable 86% light gray
+            ColorFilter.colorMatrix(
+                ColorMatrix(
+                    floatArrayOf(
+                        -0.86f, 0f, 0f, 0f, 220f,
+                        0f, -0.86f, 0f, 0f, 220f,
+                        0f, 0f, -0.86f, 0f, 220f,
+                        0f, 0f, 0f, 1f, 0f
+                    )
+                )
+            )
+        } else {
+            null
+        }
+    }
 
     var page by rememberSaveable(comic.id) {
         mutableStateOf(initialPage.coerceIn(0, pageCount - 1))
@@ -640,9 +664,9 @@ fun ReaderScreen(
             chromeVisible = false
             swipeAnimJob?.cancel()
             swipeAnimJob = scope.launch {
-                val preloaded = PageCache.getCachedPage(comic.id, targetPage, targetWidth)
+                val preloaded = PageCache.getCachedPage(comic.id, targetPage, targetWidth, cropMargins)
                     ?: withContext(Dispatchers.IO) {
-                        PageCache.loadPage(source, comic.id, targetPage, targetWidth)
+                        PageCache.loadPage(source, comic.id, targetPage, targetWidth, cropMargins)
                     }
                 if (fingerDirection > 0f && pagedLeftNeighbor == null && preloaded != null) {
                     pagedLeftNeighbor = preloaded
@@ -668,17 +692,26 @@ fun ReaderScreen(
             }
         }
 
+        // Prefetch next chapter silently when approaching the end of the current chapter
+        var prefetchedForComic by remember(comic.id) { mutableStateOf(false) }
+        LaunchedEffect(page, pageCount, comic.id) {
+            if (!prefetchedForComic && pageCount > 0 && page >= (pageCount - 2).coerceAtLeast(0)) {
+                prefetchedForComic = true
+                latestChapterNav?.onPrefetchNext?.invoke()
+            }
+        }
+
         // Load current paged image and immediate left/right neighbors so horizontal swiping is 100% seamless
-        LaunchedEffect(page, targetWidth, continuous, pagedRetryToken, comic.id, isRtl) {
+        LaunchedEffect(page, targetWidth, continuous, pagedRetryToken, comic.id, isRtl, cropMargins) {
             if (!continuous) {
-                val cached = PageCache.getCachedPage(comic.id, page, targetWidth)
+                val cached = PageCache.getCachedPage(comic.id, page, targetWidth, cropMargins)
                 if (cached != null) {
                     pagedImage = cached
                     pagedLoading = false
                 } else {
                     pagedLoading = true
                     val loaded = withContext(Dispatchers.IO) {
-                        PageCache.loadPage(source, comic.id, page, targetWidth)
+                        PageCache.loadPage(source, comic.id, page, targetWidth, cropMargins)
                     }
                     pagedImage = loaded
                     pagedLoading = false
@@ -687,17 +720,17 @@ fun ReaderScreen(
                 val leftIdx = if (isRtl) page + 1 else page - 1
                 val rightIdx = if (isRtl) page - 1 else page + 1
                 pagedLeftNeighbor = if (leftIdx in 0 until pageCount) {
-                    PageCache.getCachedPage(comic.id, leftIdx, targetWidth)
+                    PageCache.getCachedPage(comic.id, leftIdx, targetWidth, cropMargins)
                         ?: withContext(Dispatchers.IO) {
-                            PageCache.loadPage(source, comic.id, leftIdx, targetWidth)
+                            PageCache.loadPage(source, comic.id, leftIdx, targetWidth, cropMargins)
                         }
                 } else {
                     null
                 }
                 pagedRightNeighbor = if (rightIdx in 0 until pageCount) {
-                    PageCache.getCachedPage(comic.id, rightIdx, targetWidth)
+                    PageCache.getCachedPage(comic.id, rightIdx, targetWidth, cropMargins)
                         ?: withContext(Dispatchers.IO) {
-                            PageCache.loadPage(source, comic.id, rightIdx, targetWidth)
+                            PageCache.loadPage(source, comic.id, rightIdx, targetWidth, cropMargins)
                         }
                 } else {
                     null
@@ -710,8 +743,8 @@ fun ReaderScreen(
                 .filter { it in 0 until pageCount }
             withContext(Dispatchers.IO) {
                 neighbors.forEach { neighbour ->
-                    if (PageCache.getCachedPage(comic.id, neighbour, targetWidth) == null) {
-                        PageCache.loadPage(source, comic.id, neighbour, targetWidth)
+                    if (PageCache.getCachedPage(comic.id, neighbour, targetWidth, cropMargins) == null) {
+                        PageCache.loadPage(source, comic.id, neighbour, targetWidth, cropMargins)
                     }
                 }
             }
@@ -867,6 +900,8 @@ fun ReaderScreen(
                             comicId = comic.id,
                             page = pageIndex,
                             targetWidth = targetWidth,
+                            cropMargins = cropMargins,
+                            colorFilter = imageColorFilter,
                             ratioTracker = ratioTracker
                         )
                     }
@@ -1111,6 +1146,7 @@ fun ReaderScreen(
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             filterQuality = FilterQuality.Low,
+                            colorFilter = imageColorFilter,
                             modifier = mod
                         )
                     }
@@ -1147,6 +1183,7 @@ fun ReaderScreen(
                             contentDescription = null,
                             contentScale = ContentScale.FillBounds,
                             filterQuality = FilterQuality.Low,
+                            colorFilter = imageColorFilter,
                             modifier = mod
                         )
                     }
@@ -1177,6 +1214,7 @@ fun ReaderScreen(
                             contentDescription = "第 ${page + 1} 页",
                             contentScale = ContentScale.FillBounds,
                             filterQuality = FilterQuality.Low,
+                            colorFilter = imageColorFilter,
                             modifier = imageMod
                         )
                     }
@@ -1222,6 +1260,15 @@ fun ReaderScreen(
                     }
                 }
             }
+        }
+
+        // ---------------- Warm Eye-Care Tint Overlay ----------------
+        if (settings.warmFilter > 0.01f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color(0xFFFF9800).copy(alpha = (settings.warmFilter * 0.28f).coerceIn(0f, 0.30f)))
+            )
         }
 
         // ---------------- Minimal Immersive Indicators ----------------
@@ -1564,6 +1611,19 @@ fun ReaderScreen(
                 onReaderBrightnessChange = { level ->
                     onReaderBrightnessChange(level)
                 },
+                onNightInvertChange = { enabled ->
+                    hapticTick()
+                    onNightInvertChange(enabled)
+                    showToast(if (enabled) "已开启 OLED 夜间反色" else "已关闭夜间反色")
+                },
+                onWarmFilterChange = { level ->
+                    onWarmFilterChange(level)
+                },
+                onAutoCropChange = { enabled ->
+                    hapticTick()
+                    onAutoCropChange(enabled)
+                    showToast(if (enabled) "已开启智能切白边" else "已关闭智能切白边")
+                },
                 onClose = {
                     optionsOpen = false
                     chromeVisible = false
@@ -1684,17 +1744,19 @@ private fun ContinuousPage(
     comicId: String,
     page: Int,
     targetWidth: Int,
+    cropMargins: Boolean,
+    colorFilter: ColorFilter?,
     ratioTracker: RatioTracker
 ) {
     var retryToken by remember(source, comicId, page) { mutableIntStateOf(0) }
-    var cached by remember(source, comicId, page, targetWidth) {
-        mutableStateOf(PageCache.getCachedPage(comicId, page, targetWidth))
+    var cached by remember(source, comicId, page, targetWidth, cropMargins) {
+        mutableStateOf(PageCache.getCachedPage(comicId, page, targetWidth, cropMargins))
     }
-    var loading by remember(source, comicId, page, targetWidth) { mutableStateOf(cached == null) }
+    var loading by remember(source, comicId, page, targetWidth, cropMargins) { mutableStateOf(cached == null) }
     val placeholderRatio = remember(comicId, page) { ratioTracker.ratioFor(page) }
 
-    LaunchedEffect(source, comicId, page, targetWidth, retryToken) {
-        val hit = PageCache.getCachedPage(comicId, page, targetWidth)
+    LaunchedEffect(source, comicId, page, targetWidth, cropMargins, retryToken) {
+        val hit = PageCache.getCachedPage(comicId, page, targetWidth, cropMargins)
         if (hit != null) {
             cached = hit
             loading = false
@@ -1703,7 +1765,7 @@ private fun ContinuousPage(
         }
         loading = true
         val loaded = withContext(Dispatchers.IO) {
-            PageCache.loadPage(source, comicId, page, targetWidth)
+            PageCache.loadPage(source, comicId, page, targetWidth, cropMargins)
         }
         cached = loaded
         if (loaded != null) {
@@ -1719,6 +1781,7 @@ private fun ContinuousPage(
             contentDescription = "第 ${page + 1} 页",
             contentScale = ContentScale.FillWidth,
             filterQuality = FilterQuality.Low,
+            colorFilter = colorFilter,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp, vertical = 2.dp)
@@ -1813,6 +1876,9 @@ private fun ReaderOptionsOverlay(
     onSelectZoom: (Float) -> Unit,
     onReaderBackgroundChange: (ReaderBackground) -> Unit,
     onReaderBrightnessChange: (Float) -> Unit,
+    onNightInvertChange: (Boolean) -> Unit,
+    onWarmFilterChange: (Float) -> Unit,
+    onAutoCropChange: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -1947,6 +2013,50 @@ private fun ReaderOptionsOverlay(
                 onProgressChange = { value ->
                     onReaderBrightnessChange(value.coerceIn(0.08f, 1f))
                 },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OptionGroupLabel("护眼与画面增强")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactOptionChip(
+                    label = if (settings.nightInvert) "夜间反色:开" else "夜间反色",
+                    selected = settings.nightInvert,
+                    onClick = { onNightInvertChange(!settings.nightInvert) },
+                    modifier = Modifier.weight(1f)
+                )
+                CompactOptionChip(
+                    label = if (settings.autoCropMargins) "切白边:开" else "智能切白边",
+                    selected = settings.autoCropMargins,
+                    onClick = { onAutoCropChange(!settings.autoCropMargins) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                AppText(
+                    text = if (settings.warmFilter <= 0.02f) "暖色护眼：关闭" else "暖色护眼 ${(settings.warmFilter * 100).roundToInt()}%",
+                    style = WristType.Caption,
+                    color = WristColors.TextSecondary,
+                    maxLines = 1
+                )
+                if (settings.warmFilter > 0.02f) {
+                    CompactOptionChip(
+                        label = "关闭",
+                        selected = false,
+                        onClick = { onWarmFilterChange(0f) },
+                        modifier = Modifier.width(46.dp)
+                    )
+                }
+            }
+            MiuixSlider(
+                progress = settings.warmFilter.coerceIn(0f, 1f),
+                onProgressChange = { value -> onWarmFilterChange(if (value < 0.03f) 0f else value) },
                 modifier = Modifier.fillMaxWidth()
             )
 

@@ -29,7 +29,14 @@ data class ReaderSettings(
     val animations: Boolean = true,
     val haptics: Boolean = true,
     val betaUpdates: Boolean = false,
+    val useUpdateMirror: Boolean = true,
     val readerBrightness: Float = -1f,
+    val nightInvert: Boolean = false,
+    val warmFilter: Float = 0f,
+    val autoCropMargins: Boolean = false,
+    val autoScrollSpeed: Int = 0,
+    val wristFlip: Boolean = false,
+    val disguiseWatch: Boolean = true,
     val accentTheme: AccentTheme = AccentTheme.GLACIER,
     val readerBackground: ReaderBackground = ReaderBackground.OLED_BLACK
 )
@@ -53,7 +60,14 @@ class SettingsStore(context: Context) {
         animations = prefs.getBoolean(KEY_ANIMATIONS, true),
         haptics = prefs.getBoolean(KEY_HAPTICS, true),
         betaUpdates = prefs.getBoolean(KEY_BETA_UPDATES, false),
+        useUpdateMirror = prefs.getBoolean(KEY_UPDATE_MIRROR, true),
         readerBrightness = prefs.getFloat(KEY_READER_BRIGHTNESS, -1f),
+        nightInvert = prefs.getBoolean(KEY_NIGHT_INVERT, false),
+        warmFilter = prefs.getFloat(KEY_WARM_FILTER, 0f).coerceIn(0f, 1f),
+        autoCropMargins = prefs.getBoolean(KEY_AUTO_CROP, false),
+        autoScrollSpeed = prefs.getInt(KEY_AUTO_SCROLL, 0).coerceIn(0, 3),
+        wristFlip = prefs.getBoolean(KEY_WRIST_FLIP, false),
+        disguiseWatch = prefs.getBoolean(KEY_DISGUISE_WATCH, true),
         accentTheme = runCatching {
             AccentTheme.valueOf(prefs.getString(KEY_ACCENT_THEME, null) ?: AccentTheme.GLACIER.name)
         }.getOrDefault(AccentTheme.GLACIER),
@@ -94,9 +108,37 @@ class SettingsStore(context: Context) {
         get() = load().betaUpdates
         set(value) = prefs.edit().putBoolean(KEY_BETA_UPDATES, value).apply()
 
+    var useUpdateMirror: Boolean
+        get() = load().useUpdateMirror
+        set(value) = prefs.edit().putBoolean(KEY_UPDATE_MIRROR, value).apply()
+
     var readerBrightness: Float
         get() = load().readerBrightness
         set(value) = prefs.edit().putFloat(KEY_READER_BRIGHTNESS, value).apply()
+
+    var nightInvert: Boolean
+        get() = load().nightInvert
+        set(value) = prefs.edit().putBoolean(KEY_NIGHT_INVERT, value).apply()
+
+    var warmFilter: Float
+        get() = load().warmFilter
+        set(value) = prefs.edit().putFloat(KEY_WARM_FILTER, value.coerceIn(0f, 1f)).apply()
+
+    var autoCropMargins: Boolean
+        get() = load().autoCropMargins
+        set(value) = prefs.edit().putBoolean(KEY_AUTO_CROP, value).apply()
+
+    var autoScrollSpeed: Int
+        get() = load().autoScrollSpeed
+        set(value) = prefs.edit().putInt(KEY_AUTO_SCROLL, value.coerceIn(0, 3)).apply()
+
+    var wristFlip: Boolean
+        get() = load().wristFlip
+        set(value) = prefs.edit().putBoolean(KEY_WRIST_FLIP, value).apply()
+
+    var disguiseWatch: Boolean
+        get() = load().disguiseWatch
+        set(value) = prefs.edit().putBoolean(KEY_DISGUISE_WATCH, value).apply()
 
     var accentTheme: AccentTheme
         get() = load().accentTheme
@@ -137,7 +179,14 @@ class SettingsStore(context: Context) {
         const val KEY_ANIMATIONS = "animations"
         const val KEY_HAPTICS = "haptics"
         const val KEY_BETA_UPDATES = "beta_updates"
+        const val KEY_UPDATE_MIRROR = "update_mirror"
         const val KEY_READER_BRIGHTNESS = "reader_brightness"
+        const val KEY_NIGHT_INVERT = "night_invert"
+        const val KEY_WARM_FILTER = "warm_filter"
+        const val KEY_AUTO_CROP = "auto_crop_margins"
+        const val KEY_AUTO_SCROLL = "auto_scroll_speed"
+        const val KEY_WRIST_FLIP = "wrist_flip"
+        const val KEY_DISGUISE_WATCH = "disguise_watch"
         const val KEY_ACCENT_THEME = "accent_theme"
         const val KEY_READER_BG = "reader_background"
         const val KEY_API_BASE = "copymanga_api_base"

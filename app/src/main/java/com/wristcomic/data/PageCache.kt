@@ -52,16 +52,27 @@ object PageCache {
 
     private val keyLocks = ConcurrentHashMap<String, Any>()
 
-    fun getCachedPage(comicId: String, page: Int, targetWidth: Int): CachedPage? {
-        val entry = cache.get(cacheKey(comicId, page, targetWidth))
+    fun getCachedPage(
+        comicId: String,
+        page: Int,
+        targetWidth: Int,
+        cropMargins: Boolean = false
+    ): CachedPage? {
+        val entry = cache.get(cacheKey(comicId, page, targetWidth, cropMargins))
         return entry?.takeUnless { it.bitmap.isRecycled }
     }
 
     fun getCached(comicId: String, page: Int, targetWidth: Int): Bitmap? =
         getCachedPage(comicId, page, targetWidth)?.bitmap
 
-    fun loadPage(source: ComicSource, comicId: String, page: Int, targetWidth: Int): CachedPage? {
-        val key = cacheKey(comicId, page, targetWidth)
+    fun loadPage(
+        source: ComicSource,
+        comicId: String,
+        page: Int,
+        targetWidth: Int,
+        cropMargins: Boolean = false
+    ): CachedPage? {
+        val key = cacheKey(comicId, page, targetWidth, cropMargins)
         cache.get(key)?.takeUnless { it.bitmap.isRecycled }?.let { return it }
 
         val lock = keyLocks.computeIfAbsent(key) { Any() }
@@ -69,11 +80,12 @@ object PageCache {
             synchronized(lock) {
                 cache.get(key)?.takeUnless { it.bitmap.isRecycled }?.let { return it }
                 decodePermits.acquire()
-                val bitmap = try {
+                val rawBitmap = try {
                     decode(source, page, targetWidth)
                 } finally {
                     decodePermits.release()
                 } ?: return null
+                val bitmap = if (cropMargins) cropUniformMargins(rawBitmap) else rawBitmap
                 runCatching { bitmap.prepareToDraw() }
                 val entry = CachedPage(
                     bitmap = bitmap,
@@ -106,8 +118,94 @@ object PageCache {
         cache.evictAll()
     }
 
-    private fun cacheKey(comicId: String, page: Int, targetWidth: Int): String =
-        "$comicId#$page@$targetWidth"
+    private fun cacheKey(
+        comicId: String,
+        page: Int,
+        targetWidth: Int,
+        cropMargins: Boolean = false
+    ): String = if (cropMargins) "$comicId#$page@$targetWidth:crop" else "$comicId#$page@$targetWidth"
+
+    /**
+     * Fast strided scan that trims uniform white or black page borders to maximize
+     * usable comic area on small circular Wear OS screens.
+     */
+    private fun cropUniformMargins(source: Bitmap): Bitmap {
+        val w = source.width
+        val h = source.height
+        if (w < 120 || h < 120) return source
+
+        fun isUniformBorderPixel(px: Int): Boolean {
+            val r = (px ushr 16) and 0xFF
+            val g = (px ushr 8) and 0xFF
+            val b = px and 0xFF
+            val luma = (r * 299 + g * 587 + b * 114) / 1000
+            val spread = maxOf(r, g, b) - minOf(r, g, b)
+            return spread <= 22 && (luma >= 238 || luma <= 18)
+        }
+
+        val stepX = (w / 48).coerceAtLeast(2)
+        val stepY = (h / 48).coerceAtLeast(2)
+        val maxCropX = (w * 0.24f).toInt()
+        val maxCropY = (h * 0.22f).toInt()
+
+        fun rowIsBorder(y: Int): Boolean {
+            var nonBorder = 0
+            var total = 0
+            var x = 0
+            while (x < w) {
+                total++
+                if (!isUniformBorderPixel(source.getPixel(x, y))) {
+                    nonBorder++
+                    if (nonBorder > 1) return false
+                }
+                x += stepX
+            }
+            return total > 0
+        }
+
+        fun colIsBorder(x: Int, topY: Int, bottomY: Int): Boolean {
+            var nonBorder = 0
+            var total = 0
+            var y = topY
+            while (y <= bottomY) {
+                total++
+                if (!isUniformBorderPixel(source.getPixel(x, y))) {
+                    nonBorder++
+                    if (nonBorder > 1) return false
+                }
+                y += stepY
+            }
+            return total > 0
+        }
+
+        var top = 0
+        while (top < maxCropY && rowIsBorder(top)) top += 2
+        var bottom = h - 1
+        while (bottom > h - 1 - maxCropY && bottom > top + 80 && rowIsBorder(bottom)) bottom -= 2
+        var left = 0
+        while (left < maxCropX && colIsBorder(left, top, bottom)) left += 2
+        var right = w - 1
+        while (right > w - 1 - maxCropX && right > left + 80 && colIsBorder(right, top, bottom)) right -= 2
+
+        val pad = 3
+        val cropLeft = (left - pad).coerceAtLeast(0)
+        val cropTop = (top - pad).coerceAtLeast(0)
+        val cropRight = (right + pad).coerceAtMost(w - 1)
+        val cropBottom = (bottom + pad).coerceAtMost(h - 1)
+        val cropW = cropRight - cropLeft + 1
+        val cropH = cropBottom - cropTop + 1
+
+        val trimmedEnough = (w - cropW) > w * 0.035f || (h - cropH) > h * 0.035f
+        if (!trimmedEnough || cropW < w * 0.52f || cropH < h * 0.52f) {
+            return source
+        }
+
+        val cropped = runCatching {
+            Bitmap.createBitmap(source, cropLeft, cropTop, cropW, cropH)
+        }.getOrNull() ?: return source
+        if (cropped !== source) source.recycle()
+        return cropped
+    }
 
     fun computeSampleSize(
         outWidth: Int,
