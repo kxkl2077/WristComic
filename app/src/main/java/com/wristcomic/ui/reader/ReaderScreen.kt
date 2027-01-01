@@ -3,6 +3,11 @@ package com.wristcomic.ui.reader
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import android.os.BatteryManager
 import android.view.HapticFeedbackConstants
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
@@ -78,6 +83,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -136,10 +142,15 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.min
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 data class ChapterItem(
     val id: String,
@@ -196,6 +207,8 @@ fun ReaderScreen(
     onNightInvertChange: (Boolean) -> Unit = {},
     onWarmFilterChange: (Float) -> Unit = {},
     onAutoCropChange: (Boolean) -> Unit = {},
+    onAutoScrollSpeedChange: (Int) -> Unit = {},
+    onWristFlipChange: (Boolean) -> Unit = {},
     onPageChanged: (Int) -> Unit,
     onBack: () -> Unit
 ) {
@@ -251,6 +264,8 @@ fun ReaderScreen(
     var chromeVisible by remember(comic.id) { mutableStateOf(false) }
     var optionsOpen by remember(comic.id) { mutableStateOf(false) }
     var chaptersOpen by remember(comic.id) { mutableStateOf(false) }
+    var disguiseActive by remember { mutableStateOf(false) }
+    var autoScrollPaused by remember(comic.id) { mutableStateOf(false) }
     var scrubPreviewPage by remember { mutableStateOf<Int?>(null) }
     var chromeInteractionTick by remember { mutableIntStateOf(0) }
     var toastMessage by remember(comic.id) {
@@ -380,8 +395,12 @@ fun ReaderScreen(
         latestOnPageChanged(page)
     }
 
-    BackHandler(enabled = optionsOpen || chaptersOpen) {
-        if (chaptersOpen) chaptersOpen = false else optionsOpen = false
+    BackHandler(enabled = disguiseActive || optionsOpen || chaptersOpen) {
+        when {
+            disguiseActive -> disguiseActive = false
+            chaptersOpen -> chaptersOpen = false
+            else -> optionsOpen = false
+        }
     }
 
     LaunchedEffect(comic.id, continuous, pageCount) {
@@ -699,6 +718,77 @@ fun ReaderScreen(
                 prefetchedForComic = true
                 latestChapterNav?.onPrefetchNext?.invoke()
             }
+        }
+
+        // Continuous auto-scroll loop (hands-free reading)
+        LaunchedEffect(
+            continuous,
+            settings.autoScrollSpeed,
+            autoScrollPaused,
+            chromeVisible,
+            optionsOpen,
+            chaptersOpen,
+            disguiseActive,
+            comic.id
+        ) {
+            if (!continuous || settings.autoScrollSpeed <= 0 || autoScrollPaused ||
+                chromeVisible || optionsOpen || chaptersOpen || disguiseActive
+            ) {
+                return@LaunchedEffect
+            }
+            val dpPerSec = when (settings.autoScrollSpeed) {
+                1 -> 34f
+                2 -> 64f
+                else -> 108f
+            }
+            val pxPerSec = with(density) { dpPerSec.dp.toPx() }
+            var lastNanos = withFrameNanos { it }
+            while (true) {
+                val now = withFrameNanos { it }
+                val dt = ((now - lastNanos) / 1_000_000_000f).coerceIn(0f, 0.05f)
+                lastNanos = now
+                val moved = continuousListState.scrollBy(pxPerSec * dt)
+                if (abs(moved) < 0.05f && !continuousListState.canScrollForward) {
+                    autoScrollPaused = true
+                    break
+                }
+            }
+        }
+
+        // Single-hand wrist-flick page turn via gyroscope sensor (with 900ms cooldown)
+        DisposableEffect(settings.wristFlip, continuous, disguiseActive, optionsOpen, chaptersOpen) {
+            if (!settings.wristFlip || disguiseActive || optionsOpen || chaptersOpen) {
+                return@DisposableEffect onDispose {}
+            }
+            val sm = view.context.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
+            if (sm == null || gyro == null) {
+                return@DisposableEffect onDispose {}
+            }
+            var lastTriggerAt = 0L
+            val listener = object : SensorEventListener {
+                override fun onSensorChanged(event: SensorEvent) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastTriggerAt < 900L) return
+                    val gy = event.values[1]
+                    val gz = event.values[2]
+                    if (abs(gy) > 4.2f || abs(gz) > 4.8f) {
+                        lastTriggerAt = now
+                        hapticTick()
+                        if (continuous) {
+                            scope.launch {
+                                val step = with(density) { (viewportHeight * 0.65f).toPx() }
+                                continuousListState.animateScrollBy(step, tween(220, easing = FastOutSlowInEasing))
+                            }
+                        } else {
+                            goNext()
+                        }
+                    }
+                }
+                override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) = Unit
+            }
+            sm.registerListener(listener, gyro, SensorManager.SENSOR_DELAY_UI)
+            onDispose { sm.unregisterListener(listener) }
         }
 
         // Load current paged image and immediate left/right neighbors so horizontal swiping is 100% seamless
@@ -1272,8 +1362,28 @@ fun ReaderScreen(
         }
 
         // ---------------- Minimal Immersive Indicators ----------------
-        if (!chromeVisible && !optionsOpen && !chaptersOpen) {
-            if (isZoomed) {
+        if (!chromeVisible && !optionsOpen && !chaptersOpen && !disguiseActive) {
+            if (continuous && settings.autoScrollSpeed > 0) {
+                MiuixSurface(
+                    onClick = {
+                        hapticTick()
+                        autoScrollPaused = !autoScrollPaused
+                    },
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = viewportHeight * 0.055f),
+                    shape = SmoothRoundedCornerShape(14.dp),
+                    color = Color.Black.copy(alpha = 0.62f)
+                ) {
+                    AppText(
+                        text = if (autoScrollPaused) "滚屏已暂停 · 点继续" else "自动滚屏中 · 点暂停",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = WristType.Overline,
+                        color = if (autoScrollPaused) WristColors.TextSecondary else WristColors.AccentSoft,
+                        maxLines = 1
+                    )
+                }
+            } else if (isZoomed) {
                 ZoomResetBadge(
                     scaleProvider = ::currentScaleValue,
                     onReset = { setZoomPreset(1f) },
@@ -1624,6 +1734,29 @@ fun ReaderScreen(
                     onAutoCropChange(enabled)
                     showToast(if (enabled) "已开启智能切白边" else "已关闭智能切白边")
                 },
+                onAutoScrollSpeedChange = { speed ->
+                    hapticTick()
+                    autoScrollPaused = false
+                    onAutoScrollSpeedChange(speed)
+                    val label = when (speed) {
+                        1 -> "自动滚屏：慢速"
+                        2 -> "自动滚屏：中速"
+                        3 -> "自动滚屏：快速"
+                        else -> "已关闭自动滚屏"
+                    }
+                    showToast(label)
+                },
+                onWristFlipChange = { enabled ->
+                    hapticTick()
+                    onWristFlipChange(enabled)
+                    showToast(if (enabled) "已开启甩腕翻页" else "已关闭甩腕翻页")
+                },
+                onTriggerDisguise = {
+                    hapticTick()
+                    optionsOpen = false
+                    chromeVisible = false
+                    disguiseActive = true
+                },
                 onClose = {
                     optionsOpen = false
                     chromeVisible = false
@@ -1651,6 +1784,107 @@ fun ReaderScreen(
                     onClose = {
                         chaptersOpen = false
                     }
+                )
+            }
+        }
+
+        // ---------------- Disguise Watch Face Overlay (Double-Tap to Restore) ----------------
+        AnimatedVisibility(
+            visible = disguiseActive,
+            enter = fadeIn(tween(140)),
+            exit = fadeOut(tween(160)),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            DisguiseWatchOverlay(
+                onRestore = {
+                    hapticTick()
+                    disguiseActive = false
+                }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DisguiseWatchOverlay(
+    onRestore: () -> Unit
+) {
+    val view = LocalView.current
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    val batteryPct = remember {
+        runCatching {
+            val bm = view.context.getSystemService(Context.BATTERY_SERVICE) as? BatteryManager
+            bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)?.coerceIn(0, 100)
+        }.getOrNull()
+    }
+    LaunchedEffect(Unit) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(1_000L)
+        }
+    }
+    val timeText = remember(now) { now.format(DateTimeFormatter.ofPattern("HH:mm")) }
+    val secText = remember(now) { now.format(DateTimeFormatter.ofPattern("ss")) }
+    val dateText = remember(now) { now.format(DateTimeFormatter.ofPattern("MM月dd日 EEE")) }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black)
+            .pointerInput(Unit) {
+                detectTapGestures(onDoubleTap = { onRestore() })
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val cx = size.width / 2f
+            val cy = size.height / 2f
+            val outer = min(cx, cy) - 6.dp.toPx()
+            for (i in 0 until 60) {
+                val angle = (i * 6.0 - 90.0) * PI / 180.0
+                val isHour = i % 5 == 0
+                val len = if (isHour) 8.dp.toPx() else 3.5.dp.toPx()
+                val start = outer - len
+                drawLine(
+                    color = if (isHour) Color.White.copy(alpha = 0.52f) else Color.White.copy(alpha = 0.16f),
+                    start = Offset(cx + (start * cos(angle)).toFloat(), cy + (start * sin(angle)).toFloat()),
+                    end = Offset(cx + (outer * cos(angle)).toFloat(), cy + (outer * sin(angle)).toFloat()),
+                    strokeWidth = if (isHour) 1.8.dp.toPx() else 1.dp.toPx()
+                )
+            }
+        }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            AppText(
+                text = dateText,
+                style = WristType.Caption,
+                color = Color.White.copy(alpha = 0.58f),
+                maxLines = 1
+            )
+            Row(verticalAlignment = Alignment.Bottom) {
+                AppText(
+                    text = timeText,
+                    style = WristType.Hero.copy(fontSize = 40.sp, lineHeight = 44.sp),
+                    color = Color.White,
+                    maxLines = 1
+                )
+                Spacer(Modifier.width(3.dp))
+                AppText(
+                    text = secText,
+                    style = WristType.Caption,
+                    color = WristColors.AccentSoft,
+                    modifier = Modifier.padding(bottom = 6.dp),
+                    maxLines = 1
+                )
+            }
+            if (batteryPct != null) {
+                AppText(
+                    text = "电量 $batteryPct%",
+                    style = WristType.Overline,
+                    color = Color.White.copy(alpha = 0.42f),
+                    maxLines = 1
                 )
             }
         }
@@ -1879,6 +2113,9 @@ private fun ReaderOptionsOverlay(
     onNightInvertChange: (Boolean) -> Unit,
     onWarmFilterChange: (Float) -> Unit,
     onAutoCropChange: (Boolean) -> Unit,
+    onAutoScrollSpeedChange: (Int) -> Unit,
+    onWristFlipChange: (Boolean) -> Unit,
+    onTriggerDisguise: () -> Unit,
     onClose: () -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -2081,6 +2318,42 @@ private fun ReaderOptionsOverlay(
                     label = "2.6×",
                     selected = activeScale > 2.2f,
                     onClick = { onSelectZoom(2.6f) },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            if (settings.readingMode == ReadingMode.CONTINUOUS) {
+                OptionGroupLabel("自动滚屏")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    listOf(0 to "关", 1 to "慢", 2 to "中", 3 to "快").forEach { (spd, lbl) ->
+                        CompactOptionChip(
+                            label = lbl,
+                            selected = settings.autoScrollSpeed == spd,
+                            onClick = { onAutoScrollSpeedChange(spd) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+
+            OptionGroupLabel("手表快捷")
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                CompactOptionChip(
+                    label = if (settings.wristFlip) "甩腕翻页:开" else "甩腕翻页",
+                    selected = settings.wristFlip,
+                    onClick = { onWristFlipChange(!settings.wristFlip) },
+                    modifier = Modifier.weight(1f)
+                )
+                CompactOptionChip(
+                    label = "一秒伪装表盘",
+                    selected = false,
+                    onClick = onTriggerDisguise,
                     modifier = Modifier.weight(1f)
                 )
             }

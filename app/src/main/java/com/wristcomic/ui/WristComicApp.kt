@@ -428,6 +428,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                 onNightInvertChange = mainViewModel::setNightInvert,
                                 onWarmFilterChange = mainViewModel::setWarmFilter,
                                 onAutoCropChange = mainViewModel::setAutoCropMargins,
+                                onAutoScrollSpeedChange = mainViewModel::setAutoScrollSpeed,
+                                onWristFlipChange = mainViewModel::setWristFlip,
                                 onPageChanged = { page ->
                                     mainViewModel.savePage("online:$onlineChapterId", page)
                                     mainViewModel.recordOnlineHistory(
@@ -574,6 +576,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                                     onNightInvertChange = mainViewModel::setNightInvert,
                                     onWarmFilterChange = mainViewModel::setWarmFilter,
                                     onAutoCropChange = mainViewModel::setAutoCropMargins,
+                                    onAutoScrollSpeedChange = mainViewModel::setAutoScrollSpeed,
+                                    onWristFlipChange = mainViewModel::setWristFlip,
                                     onPageChanged = { page ->
                                         mainViewModel.savePage(activeSourceKey, page)
                                         mainViewModel.recordLocalHistory(
