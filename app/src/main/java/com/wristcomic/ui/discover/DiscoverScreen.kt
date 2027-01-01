@@ -66,6 +66,7 @@ fun DiscoverScreen(
     onLoadMore: () -> Unit,
     onPreviousPage: () -> Unit,
     onOpenItem: (OnlineSearchItem) -> Unit,
+    onOpenOpds: () -> Unit = {},
     onOpenSettings: () -> Unit,
     onBack: () -> Unit,
     loadCover: suspend (String, Int) -> Bitmap?
@@ -202,7 +203,15 @@ fun DiscoverScreen(
                 )
             }
         }
-        item { PillButton("连接设置", onOpenSettings, Modifier.fillMaxWidth()) }
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PillButton("自建书库", onOpenOpds, Modifier.weight(1f), tinted = true)
+                PillButton("连接设置", onOpenSettings, Modifier.weight(1f))
+            }
+        }
     }
 }
 

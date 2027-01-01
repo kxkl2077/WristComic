@@ -59,10 +59,12 @@ import com.wristcomic.ui.favorites.FavoritesScreen
 import com.wristcomic.ui.help.HelpScreen
 import com.wristcomic.ui.history.HistoryScreen
 import com.wristcomic.ui.library.LibraryScreen
+import com.wristcomic.ui.opds.OpdsScreen
 import com.wristcomic.ui.reader.ChapterItem
 import com.wristcomic.ui.reader.ChapterNavigation
 import com.wristcomic.ui.reader.ReaderScreen
 import com.wristcomic.ui.settings.SettingsScreen
+import com.wristcomic.ui.transfer.WifiTransferScreen
 import com.wristcomic.ui.theme.WristColors
 import com.wristcomic.ui.theme.WristComicTheme
 import com.wristcomic.ui.theme.WristType
@@ -82,6 +84,8 @@ private const val ROUTE_HELP = "help"
 private const val ROUTE_ABOUT = "about"
 private const val ROUTE_HISTORY = "history"
 private const val ROUTE_FAVORITES = "favorites"
+private const val ROUTE_WIFI_TRANSFER = "wifi_transfer"
+private const val ROUTE_OPDS = "opds"
 
 @Composable
 fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
@@ -95,6 +99,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
     val checkingFavorites by mainViewModel.checkingFavorites.collectAsStateWithLifecycle()
     val readingStats by mainViewModel.readingStats.collectAsStateWithLifecycle()
     val storageSummary by mainViewModel.storageSummary.collectAsStateWithLifecycle()
+    val opdsConfig by mainViewModel.opdsConfig.collectAsStateWithLifecycle()
 
     var route by rememberSaveable { mutableStateOf(ROUTE_LIBRARY) }
     var navForward by remember { mutableStateOf(true) }
@@ -271,6 +276,7 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             mainViewModel.openAlbum(item.id)
                             open(ROUTE_ALBUM)
                         },
+                        onOpenOpds = { open(ROUTE_OPDS) },
                         onOpenSettings = { open(ROUTE_SETTINGS) },
                         onBack = { navigateBack() },
                         loadCover = { url, width -> mainViewModel.loadRemoteImage(url, width) }
@@ -634,6 +640,8 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             open(ROUTE_ABOUT)
                         },
                         onOpenHelp = { open(ROUTE_HELP) },
+                        onOpenWifiTransfer = { open(ROUTE_WIFI_TRANSFER) },
+                        onOpenOpds = { open(ROUTE_OPDS) },
                         onCheckUpdate = {
                             aboutAutoCheckUpdate = true
                             open(ROUTE_ABOUT)
@@ -674,6 +682,24 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
                             aboutAutoCheckUpdate = false
                             navigateBack()
                         }
+                    )
+                }
+
+                ROUTE_WIFI_TRANSFER -> {
+                    WifiTransferScreen(
+                        comicsDir = mainViewModel.comicsDir,
+                        onFileReceived = { mainViewModel.refresh() },
+                        onBack = { navigateBack() }
+                    )
+                }
+
+                ROUTE_OPDS -> {
+                    OpdsScreen(
+                        initialConfig = opdsConfig,
+                        comicsDir = mainViewModel.comicsDir,
+                        onSaveConfig = mainViewModel::saveOpdsConfig,
+                        onComicImported = { mainViewModel.refresh() },
+                        onBack = { navigateBack() }
                     )
                 }
 

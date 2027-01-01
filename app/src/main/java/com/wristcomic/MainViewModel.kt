@@ -35,6 +35,8 @@ import com.wristcomic.data.remote.OnlineAlbum
 import com.wristcomic.data.remote.OnlineChapter
 import com.wristcomic.data.remote.OnlineChapterDetail
 import com.wristcomic.data.remote.OnlineSearchItem
+import com.wristcomic.data.remote.OpdsConfig
+import com.wristcomic.data.remote.OpdsStore
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -94,8 +96,19 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val historyStore = HistoryStore(application)
     private val favoriteStore = FavoriteStore(application)
     private val statsStore = ReadingStatsStore(application)
+    private val opdsStore = OpdsStore(application)
     private val settingsStore = SettingsStore(application)
     private val downloader = ChapterDownloader(repository.comicsDir)
+
+    val comicsDir: java.io.File get() = repository.comicsDir
+
+    private val _opdsConfig = MutableStateFlow(opdsStore.load())
+    val opdsConfig: StateFlow<OpdsConfig> = _opdsConfig.asStateFlow()
+
+    fun saveOpdsConfig(config: OpdsConfig) {
+        opdsStore.save(config)
+        _opdsConfig.value = config
+    }
 
     private val _library = MutableStateFlow(LibraryUiState(storagePath = repository.storagePath))
     val library: StateFlow<LibraryUiState> = _library.asStateFlow()
