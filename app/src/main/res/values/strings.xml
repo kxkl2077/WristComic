@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">腕上漫画</string>
+    <string name="tile_label">腕上续读</string>
+    <string name="tile_description">在表盘快速查看并继续上次阅读的漫画</string>
 </resources>

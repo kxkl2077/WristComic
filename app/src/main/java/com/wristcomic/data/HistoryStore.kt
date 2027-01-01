@@ -1,6 +1,8 @@
 package com.wristcomic.data
 
 import android.content.Context
+import androidx.wear.tiles.TileService
+import com.wristcomic.tile.WristComicTileService
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -21,7 +23,8 @@ data class HistoryEntry(
 }
 
 class HistoryStore(context: Context) {
-    private val prefs = context.applicationContext
+    private val appContext = context.applicationContext
+    private val prefs = appContext
         .getSharedPreferences("reading_history", Context.MODE_PRIVATE)
 
     @Synchronized
@@ -93,6 +96,9 @@ class HistoryStore(context: Context) {
             )
         }
         prefs.edit().putString(KEY_ITEMS, array.toString()).apply()
+        runCatching {
+            TileService.getUpdater(appContext).requestUpdate(WristComicTileService::class.java)
+        }
     }
 
     private companion object {

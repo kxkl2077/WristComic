@@ -15,8 +15,9 @@
 }
 -keep class androidx.lifecycle.compose.LocalLifecycleOwnerKt { *; }
 
-# Keep MainActivity entry point
+# Keep MainActivity and Wear OS TileService entry points
 -keep class com.wristcomic.MainActivity { *; }
+-keep class com.wristcomic.tile.WristComicTileService { *; }
 
 # OkHttp optional platform integrations not bundled on Android
 -dontwarn okhttp3.**

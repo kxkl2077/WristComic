@@ -90,6 +90,10 @@ dependencies {
     implementation("androidx.compose.material:material-icons-core")
 
     implementation("androidx.wear.compose:compose-foundation:1.4.0")
+    implementation("androidx.wear.tiles:tiles:1.4.0")
+    implementation("androidx.wear.protolayout:protolayout:1.2.0")
+    implementation("androidx.wear.protolayout:protolayout-material:1.2.0")
+    implementation("androidx.concurrent:concurrent-futures:1.2.0")
     implementation("top.yukonga.miuix.kmp:miuix:0.3.4")
 
     implementation("com.squareup.okhttp3:okhttp:4.12.0")

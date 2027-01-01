@@ -88,7 +88,10 @@ private const val ROUTE_WIFI_TRANSFER = "wifi_transfer"
 private const val ROUTE_OPDS = "opds"
 
 @Composable
-fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
+fun WristComicApp(
+    mainViewModel: MainViewModel = viewModel(),
+    resumeLatestToken: Int = 0
+) {
     val library by mainViewModel.library.collectAsStateWithLifecycle()
     val settings by mainViewModel.settings.collectAsStateWithLifecycle()
     val apiBase by mainViewModel.apiBase.collectAsStateWithLifecycle()
@@ -210,6 +213,32 @@ fun WristComicApp(mainViewModel: MainViewModel = viewModel()) {
         while (true) {
             kotlinx.coroutines.delay(60_000L)
             mainViewModel.recordReadingMinutes(1)
+        }
+    }
+
+    var handledResumeToken by remember { mutableIntStateOf(0) }
+    LaunchedEffect(resumeLatestToken, library.isLoading) {
+        if (resumeLatestToken <= handledResumeToken || library.isLoading) return@LaunchedEffect
+        handledResumeToken = resumeLatestToken
+        val latest = history.firstOrNull()
+        when {
+            latest != null && !latest.isOnline -> {
+                val comic = mainViewModel.comic(latest.comicId)
+                if (comic != null) {
+                    readerId = comic.id
+                    open(ROUTE_READER)
+                }
+            }
+            latest != null && latest.isOnline -> {
+                mainViewModel.openAlbum(latest.comicId)
+                open(ROUTE_ALBUM)
+            }
+            else -> {
+                library.items.firstOrNull()?.let { first ->
+                    readerId = first.comic.id
+                    open(ROUTE_READER)
+                }
+            }
         }
     }
     val launchAlpha by animateFloatAsState(
