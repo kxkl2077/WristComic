@@ -428,7 +428,7 @@ fun AboutScreen(
 
             item {
                 AppText(
-                    text = "© 2026 kxkl2077",
+                    text = "© 2027 kxkl2077",
                     style = WristType.Overline,
                     color = GlassMuted.copy(alpha = 0.72f),
                     textAlign = TextAlign.Center,
